@@ -20,6 +20,8 @@ from chat.models import User
 from tests.browser import BrowserTestCase
 
 HOST = "127.0.0.1"
+# libpq environment variables for the Django settings a database URL without a server leaves out.
+PG_VARIABLES = {"PGHOST": "HOST", "PGPORT": "PORT", "PGUSER": "USER", "PGPASSWORD": "PASSWORD"}
 
 
 def free_port() -> int:
@@ -38,10 +40,17 @@ class ChatTest(BrowserTestCase):
         port = free_port()
         cls.granian_url = f"http://{HOST}:{port}"
         cls.granian_log = Path(settings.BASE_DIR) / "logs" / "test_browser_chat.log"
+        database = connection.settings_dict
         env = {
             **os.environ,
             # The test database, whose rows TransactionTestCase commits.
-            "DATABASE_URL": f"postgres:///{connection.settings_dict['NAME']}",
+            "DATABASE_URL": f"postgres:///{database['NAME']}",
+            # The URL names no server; libpq takes it from these, such as a TCP host in CI.
+            **{
+                variable: str(database[key])
+                for variable, key in PG_VARIABLES.items()
+                if database[key]
+            },
             # DEBUG serves static files without collectstatic and sends the CSP as report-only.
             "DEBUG": "true",
             "GRANIAN_HOST": HOST,
