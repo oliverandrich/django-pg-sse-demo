@@ -1,0 +1,89 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2023-03-04 23:44+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: config/settings.py:150
+msgid "English"
+msgstr "Englisch"
+
+#: config/settings.py:151
+msgid "German"
+msgstr "Deutsch"
+
+#: templates/registration/login.html
+msgid "Log in"
+msgstr "Anmelden"
+
+#: templates/registration/login.html
+msgid "Log in with Microsoft"
+msgstr "Mit Microsoft anmelden"
+
+#: templates/registration/login.html
+msgid "Username"
+msgstr "Benutzername"
+
+#: templates/registration/login.html
+msgid "Password"
+msgstr "Passwort"
+
+#: templates/registration/login.html
+msgid "Email address"
+msgstr "E-Mail-Adresse"
+
+#: templates/registration/login.html
+msgid "Email me a login link"
+msgstr "Anmeldelink per E-Mail senden"
+
+#: magic_link.py
+msgid "Sign in with Microsoft."
+msgstr "Bitte melden Sie sich mit Microsoft an."
+
+#: magic_link.py
+msgid "Your login link"
+msgstr "Ihr Anmeldelink"
+
+#: templates/registration/magic_link_sent.html
+msgid "Check your inbox"
+msgstr "Bitte prüfen Sie Ihr Postfach"
+
+#: templates/registration/magic_link_sent.html
+msgid ""
+"If the address has an account, a login link is on its way. It works once, "
+"within 15 minutes."
+msgstr ""
+"Falls zu der Adresse ein Konto gehört, ist ein Anmeldelink unterwegs. Er "
+"funktioniert einmal, innerhalb von 15 Minuten."
+
+#: templates/registration/magic_link_open.html
+msgid "This link is invalid, expired or already used."
+msgstr "Dieser Link ist ungültig, abgelaufen oder wurde schon benutzt."
+
+#: templates/registration/magic_link_open.html
+msgid "Request a new link"
+msgstr "Neuen Link anfordern"
+
+#: templates/registration/magic_link_email.txt
+msgid "Open this link to log in. It works once, within 15 minutes:"
+msgstr ""
+"Öffnen Sie diesen Link, um sich anzumelden. Er funktioniert einmal, "
+"innerhalb von 15 Minuten:"
+
+#: templates/registration/magic_link_email.txt
+msgid "If you did not ask for it, ignore this email."
+msgstr "Falls Sie ihn nicht angefordert haben, ignorieren Sie diese E-Mail."

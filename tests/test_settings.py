@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: MIT
+from pathlib import Path
+
+from django.conf import settings
+from django.core.files.storage import FileSystemStorage, default_storage
+from django.test import Client, SimpleTestCase, TestCase, override_settings
+
+from tests.utils import PACKAGE, evaluate_settings
+
+
+class StoragesTest(SimpleTestCase):
+    def test_default_storage_is_configured(self):
+        # Setting STORAGES replaces Django's defaults, so "default" must be listed explicitly.
+        self.assertIsInstance(default_storage, FileSystemStorage)
+
+
+class MediaRootSettingTest(SimpleTestCase):
+    def test_media_in_the_project_by_default(self):
+        media_root = evaluate_settings()["MEDIA_ROOT"]
+        self.assertEqual(Path(media_root), Path(settings.BASE_DIR) / "media")
+
+    def test_media_root_selects_the_directory(self):
+        media_root = evaluate_settings(MEDIA_ROOT="/data/media")["MEDIA_ROOT"]
+        self.assertEqual(Path(media_root), Path("/data/media"))
+
+    def test_a_relative_media_root_starts_at_the_project(self):
+        media_root = evaluate_settings(MEDIA_ROOT="uploads")["MEDIA_ROOT"]
+        self.assertEqual(Path(media_root), Path(settings.BASE_DIR) / "uploads")
+
+
+class DatabaseSettingTest(SimpleTestCase):
+    def test_local_postgresql_by_default(self):
+        database = evaluate_settings()["DATABASES"]["default"]
+        self.assertEqual(database["ENGINE"], "django.db.backends.postgresql")
+        self.assertEqual(database["NAME"], PACKAGE)
+
+    def test_database_url_selects_the_database(self):
+        url = "postgres://app:secret@db.example.com:5433/shop"
+        database = evaluate_settings(DATABASE_URL=url)["DATABASES"]["default"]
+        self.assertEqual(
+            (database["HOST"], database["PORT"], database["NAME"], database["USER"]),
+            ("db.example.com", 5433, "shop", "app"),
+        )
+
+    def test_connection_pool_by_default(self):
+        database = evaluate_settings()["DATABASES"]["default"]
+        self.assertEqual(database["OPTIONS"]["pool"], {"min_size": 1, "max_size": 10})
+
+    def test_pool_size_comes_from_the_environment(self):
+        environ = {"DATABASE_POOL_MIN_SIZE": "2", "DATABASE_POOL_MAX_SIZE": "20"}
+        database = evaluate_settings(**environ)["DATABASES"]["default"]
+        self.assertEqual(database["OPTIONS"]["pool"], {"min_size": 2, "max_size": 20})
+
+    def test_database_pool_turns_the_pool_off(self):
+        # PgBouncer in transaction mode needs Django's pool off.
+        database = evaluate_settings(DATABASE_POOL="false")["DATABASES"]["default"]
+        self.assertNotIn("pool", database.get("OPTIONS", {}))
+
+
+class EventsSettingTest(SimpleTestCase):
+    def test_retention_defaults_to_a_day(self):
+        self.assertEqual(evaluate_settings()["PG_SSE"]["RETENTION_HOURS"], 24)
+
+    def test_retention_comes_from_the_environment(self):
+        pg_sse = evaluate_settings(EVENTS_RETENTION_HOURS="72")["PG_SSE"]
+        self.assertEqual(pg_sse["RETENTION_HOURS"], 72)
+
+
+class ProxySettingTest(SimpleTestCase):
+    def test_outside_debug_trusts_the_proxy_header_and_secures_cookies(self):
+        settings = evaluate_settings(DEBUG="false")
+        self.assertEqual(settings["SECURE_PROXY_SSL_HEADER"], ("HTTP_X_FORWARDED_PROTO", "https"))
+        self.assertTrue(settings["SESSION_COOKIE_SECURE"])
+        self.assertTrue(settings["CSRF_COOKIE_SECURE"])
+        self.assertTrue(settings["SECURE_SSL_REDIRECT"])
+
+    def test_debug_ignores_the_proxy_header(self):
+        settings = evaluate_settings(DEBUG="true")
+        self.assertNotIn("SECURE_PROXY_SSL_HEADER", settings)
+        self.assertFalse(settings["SESSION_COOKIE_SECURE"])
+        self.assertFalse(settings["CSRF_COOKIE_SECURE"])
+        self.assertFalse(settings["SECURE_SSL_REDIRECT"])
+
+    def test_hsts_is_off_unless_the_environment_sets_it(self):
+        self.assertEqual(evaluate_settings()["SECURE_HSTS_SECONDS"], 0)
+        settings = evaluate_settings(SECURE_HSTS_SECONDS="31536000")
+        self.assertEqual(settings["SECURE_HSTS_SECONDS"], 31536000)
+
+
+@override_settings(ALLOWED_HOSTS=["example.com"])
+class ProxyCsrfTest(TestCase):
+    # Without a Host header, the host carries the test client's port 80 and fails the origin.
+    HOST = {"host": "example.com"}
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # The suite may run in DEBUG, so the header comes from the settings outside it.
+        header = evaluate_settings(DEBUG="false")["SECURE_PROXY_SSL_HEADER"]
+        cls.enterClassContext(override_settings(SECURE_PROXY_SSL_HEADER=header))
+
+    def _post(self, proxy: dict[str, str]):
+        client = Client(enforce_csrf_checks=True, headers=self.HOST)
+        client.get("/", headers=proxy)
+        token = client.cookies["csrftoken"].value
+        headers = {"origin": "https://example.com", "X-CSRFToken": token, **proxy}
+        return client.post("/", headers=headers)
+
+    def test_post_from_the_https_origin_passes_behind_the_proxy(self):
+        # 405 comes from the view, so CsrfViewMiddleware let the request through.
+        self.assertEqual(self._post({"X-Forwarded-Proto": "https"}).status_code, 405)
+
+    def test_post_from_the_https_origin_fails_without_the_proxy_header(self):
+        self.assertEqual(self._post({}).status_code, 403)
+
+    @override_settings(SECURE_SSL_REDIRECT=True)
+    def test_the_proxy_header_stops_the_redirect(self):
+        response = self.client.get("/", headers={**self.HOST, "X-Forwarded-Proto": "https"})
+        self.assertEqual(response.status_code, 200)
+
+
+class MailCheckSettingTest(SimpleTestCase):
+    def test_without_magic_links_a_development_mail_backend_passes(self):
+        # The project sends no email, so Django's mail.E001 would stop the start for nothing.
+        self.assertIn("mail.E001", evaluate_settings()["SILENCED_SYSTEM_CHECKS"])
+
+
+class ContentSecurityPolicyTest(TestCase):
+    def test_debug_only_reports_violations(self):
+        # django-htmx shows DEBUG error pages through eval() and inline styles.
+        debug = evaluate_settings(DEBUG="true")
+        production = evaluate_settings(DEBUG="false")
+        self.assertEqual(debug.get("SECURE_CSP", {}), {})
+        self.assertEqual(debug["SECURE_CSP_REPORT_ONLY"], production["SECURE_CSP"])
+        self.assertEqual(production.get("SECURE_CSP_REPORT_ONLY", {}), {})
+
+    def test_pages_allow_scripts_and_styles_from_their_origin_only(self):
+        # A development .env turns DEBUG on, which sends the policy as report-only.
+        with self.settings(SECURE_CSP=settings.CONTENT_SECURITY_POLICY):
+            policy = self.client.get("/").headers["Content-Security-Policy"]
+        directives = dict(part.strip().split(" ", 1) for part in policy.split(";"))
+        self.assertEqual(directives["default-src"], "'self'")
+        self.assertEqual(directives["script-src"], "'self'")
+        self.assertEqual(directives["style-src"], "'self'")
+        self.assertEqual(directives["object-src"], "'none'")
+        self.assertEqual(directives["frame-ancestors"], "'none'")

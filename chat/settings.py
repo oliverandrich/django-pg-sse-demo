@@ -1,0 +1,341 @@
+# SPDX-License-Identifier: MIT
+"""Django settings
+
+For more information on this file, see
+https://docs.djangoproject.com/en/6.1/topics/settings/
+
+For the full list of settings and their values, see
+https://docs.djangoproject.com/en/6.1/ref/settings/
+"""
+
+import logging
+from importlib import import_module
+from pathlib import Path
+
+import structlog
+from django.conf import global_settings
+from django.utils.csp import CSP
+from django.utils.translation import gettext_lazy as _
+from environs import Env, validate
+
+# Build paths inside the project like this: BASE_DIR / 'subdir'.
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Read environment variables from the environment and a .env file.
+env = Env()
+env.read_env()
+
+# SECURITY WARNING: don't run with debug turned on in production!
+# https://docs.djangoproject.com/en/6.1/ref/settings/#debug
+DEBUG = env.bool("DEBUG", default=False)
+
+# SECURITY WARNING: keep the secret key used in production secret!
+# https://docs.djangoproject.com/en/6.1/ref/settings/#secret-key
+if DEBUG:
+    SECRET_KEY = env.str("SECRET_KEY", default="A_NOT_SO_SAVE_DEFAULT_KEY")
+else:
+    SECRET_KEY = env.str("SECRET_KEY", "")
+
+# A list of strings representing the host/domain names that this Django site can serve.
+# https://docs.djangoproject.com/en/6.1/ref/settings/#allowed-hosts
+ALLOWED_HOSTS: list[str] = env.list("ALLOWED_HOSTS", default=[])
+
+# A list of IP addresses that are allowed to access the django debug toolbar.
+# https://docs.djangoproject.com/en/6.1/ref/settings/#internal-ips
+INTERNAL_IPS: list[str] = env.list("INTERNAL_IPS", default=[])
+
+# A list of trusted origins for unsafe requests (e.g. POST).
+# https://docs.djangoproject.com/en/6.1/ref/settings/#csrf-trusted-origins
+CSRF_TRUSTED_ORIGINS: list[str] = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+
+# HTTPS behind the TLS proxy
+# https://docs.djangoproject.com/en/6.1/ref/settings/#secure-proxy-ssl-header
+# The proxy sets X-Forwarded-Proto, so it must be the only way to reach the app.
+# A client that reaches the app directly could set the header itself.
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = SECURE_SSL_REDIRECT = not DEBUG
+# HSTS stays the operator's choice. Browsers keep it for its whole term.
+SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0)
+
+# Content Security Policy
+# https://docs.djangoproject.com/en/6.1/ref/csp/
+# Scripts and styles load only from the site's origin; inline code and eval() are blocked.
+# htmx attributes that evaluate JavaScript, such as hx-on, need CSP.UNSAFE_EVAL.
+CONTENT_SECURITY_POLICY = {
+    "default-src": [CSP.SELF],
+    "script-src": [CSP.SELF],
+    "style-src": [CSP.SELF],
+    "img-src": [CSP.SELF, "data:"],
+    "object-src": [CSP.NONE],
+    "base-uri": [CSP.SELF],
+    "form-action": [CSP.SELF],
+    "frame-ancestors": [CSP.NONE],
+}
+# DEBUG only reports violations in the browser console.
+# django-htmx shows error pages of failed htmx requests through eval() and inline styles.
+if DEBUG:
+    SECURE_CSP_REPORT_ONLY = CONTENT_SECURITY_POLICY
+else:
+    SECURE_CSP = CONTENT_SECURITY_POLICY
+
+# Application definition
+# https://docs.djangoproject.com/en/6.1/ref/settings/#installed-apps
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.messages",
+    "django.contrib.sessions",
+    "django.contrib.staticfiles",
+]
+
+# Third-party apps
+INSTALLED_APPS += [
+    "django_browser_reload",
+    "django_htmx",
+    "django_tailwind_cli",
+    "django_extensions",
+    "django_pg_sse",
+    "django_structlog",
+]
+
+# Our apps
+INSTALLED_APPS += ["chat"]
+
+# A project model from the start: swapping it after the first migration breaks the history.
+AUTH_USER_MODEL = "chat.User"
+
+# Middleware definitions
+# https://docs.djangoproject.com/en/6.1/topics/http/middleware/
+MIDDLEWARE = [
+    # First, so a container health check on the loopback passes without ALLOWED_HOSTS.
+    "chat.health.HealthMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.locale.LocaleMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # After AuthenticationMiddleware, so request lines carry the user id. Before CommonMiddleware,
+    # so they show the response that goes out, such as the APPEND_SLASH redirect of a 404.
+    "chat.log_config.RequestMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "django_htmx.middleware.HtmxMiddleware",
+]
+
+# A string representing the full Python import path to your root URLconf.
+# https://docs.djangoproject.com/en/6.1/ref/settings/#root-urlconf
+ROOT_URLCONF = "chat.urls"
+
+# A list containing the settings for all template engines to be used with Django.
+# https://docs.djangoproject.com/en/6.1/ref/settings/#templates
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+                "django.template.context_processors.csrf",
+                "django.template.context_processors.debug",
+                "django.template.context_processors.i18n",
+                "django.template.context_processors.media",
+                "django.template.context_processors.request",
+                "django.template.context_processors.static",
+            ],
+            "builtins": [
+                # "django.contrib.humanize.templatetags.humanize",
+                "django.templatetags.i18n",
+                # "django.templatetags.l10n",
+                "django.templatetags.static",
+                # "django.templatetags.tz"
+                "heroicons.templatetags.heroicons",
+            ],
+        },
+    },
+]
+
+# The full Python path of the WSGI application object that Django`s built-in servers
+# (e.g. runserver) will use.
+# https://docs.djangoproject.com/en/6.1/ref/settings/#wsgi-application
+WSGI_APPLICATION = "chat.wsgi.application"
+
+# Database
+# https://docs.djangoproject.com/en/6.1/ref/settings/#databases
+# PostgreSQL only. The default reaches a local server over its Unix socket as the current user.
+DATABASES = {"default": env.dj_db_url("DATABASE_URL", default="postgres:///chat")}
+# Django's psycopg pool, one per process.
+# Persistent connections do not carry over between ASGI requests.
+# DATABASE_POOL=false turns it off, which PgBouncer in transaction mode needs.
+# Under ASGI every concurrent sync view holds one connection, so max_size caps that concurrency.
+if env.bool("DATABASE_POOL", default=True):
+    DATABASES["default"].setdefault("OPTIONS", {})["pool"] = {
+        "min_size": env.int("DATABASE_POOL_MIN_SIZE", default=1),
+        "max_size": env.int("DATABASE_POOL_MAX_SIZE", default=10),
+    }
+
+
+# Authentication backends
+# https://docs.djangoproject.com/en/6.1/ref/settings/#authentication-backends
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+# The methods the login page offers. Each needs its library and URLs, so Copier sets this list.
+LOGIN_METHODS = ["password"]
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "/"
+LOGOUT_REDIRECT_URL = "/"
+
+# Password validation
+# https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
+AUTH_PASSWORD_VALIDATORS = [
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
+    },
+]
+
+# Password hashers
+# https://docs.djangoproject.com/en/dev/topics/auth/passwords/
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher",
+    "django.contrib.auth.hashers.BCryptSHA256PasswordHasher",
+    "django.contrib.auth.hashers.ScryptPasswordHasher",
+]
+
+# Internationalization
+# https://docs.djangoproject.com/en/6.1/topics/i18n/
+LANGUAGE_CODE = env.str("LANGUAGE_CODE", default="en")
+LANGUAGES = [
+    ("en", _("English")),
+    ("de", _("German")),
+]
+TIME_ZONE = env.str("TIME_ZONE", default="UTC")
+USE_I18N = True
+USE_TZ = True
+
+# Static files (SCSS, CSS, JavaScript, Images)
+# https://docs.djangoproject.com/en/6.1/howto/static-files/
+# https://docs.djangoproject.com/en/6.1/ref/settings/#static-files
+STATIC_ROOT = BASE_DIR / "static"
+STATIC_URL = "/static/"
+STATICFILES_DIRS = (str(BASE_DIR / "assets"),)
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    # Writes .br, .gz and .zstd copies next to each hashed file. file_serving.py serves them.
+    "staticfiles": {
+        "BACKEND": "servestatic.storage.CompressedManifestStaticFilesStorage",
+    },
+}
+# Hashed names only: a ten-year cache never serves a stale file. A reference that bypasses the
+# static template tag gets a 404, not an old copy.
+SERVESTATIC_KEEP_ONLY_HASHED_FILES = True
+
+# User uploaded static files
+# https://docs.djangoproject.com/en/6.1/ref/settings/#media-url
+# https://docs.djangoproject.com/en/6.1/ref/settings/#media-root
+MEDIA_URL = "/media/"
+# MEDIA_ROOT names the upload directory, relative to BASE_DIR unless absolute.
+MEDIA_ROOT = BASE_DIR / env.path("MEDIA_ROOT", default=Path("media"))
+
+# Email through MAILERS, configured by one URL
+# https://docs.djangoproject.com/en/6.1/ref/settings/#mailers
+# https://docs.djangoproject.com/en/6.1/topics/email/
+email_url = import_module("chat.email_url")
+vars().update(email_url.settings(env.str("EMAIL_URL", default="console:")))
+# A sender address in the environment wins over the URL's ?_default_from_email= or ?_server_email=.
+DEFAULT_FROM_EMAIL = env.str(
+    "DEFAULT_FROM_EMAIL",
+    default=vars().get("DEFAULT_FROM_EMAIL", global_settings.DEFAULT_FROM_EMAIL),
+)
+SERVER_EMAIL = env.str(
+    "SERVER_EMAIL", default=vars().get("SERVER_EMAIL", global_settings.SERVER_EMAIL)
+)
+
+# The project sends no email, so Django's mail.E001 would stop the start without EMAIL_URL.
+# Once the project sends email, remove the entry and set EMAIL_URL to a mail server in
+# production: mail.E001 then stops a start with a development backend such as console:.
+SILENCED_SYSTEM_CHECKS = ["mail.E001"]
+
+# Caches
+# https://docs.djangoproject.com/en/6.1/ref/settings/#caches
+# Django's DatabaseCache in PostgreSQL. `migrate` creates its UNLOGGED table.
+CACHES = {
+    "default": env.dj_cache_url("CACHE_URL", default="db://django_cache?max_entries=10000"),
+}
+
+
+# Server-sent events through django-pg-sse
+# https://github.com/oliverandrich/django-pg-sse
+PG_SSE = {
+    # events.py decides who may read a topic.
+    "CAN_SUBSCRIBE": "chat.events.can_subscribe",
+    # A reconnecting stream replays missed events from this window, after which they are pruned.
+    "RETENTION_HOURS": env.int("EVENTS_RETENTION_HOURS", default=24),
+}
+
+# django-tailwind-cli settings
+# https://django-tailwind-cli.andrich.me/settings/
+TAILWIND_CLI_USE_DAISY_UI = True
+# The official Tailwind CLI with daisyUI's plugin bundles, not the deprecated tailwind-cli-extra.
+TAILWIND_CLI_DAISY_UI_SOURCE = "plugin"
+
+# django-rich output, with a staticfiles storage that needs no collectstatic run
+# https://pypi.org/project/django-rich/
+TEST_RUNNER = "chat.test_runner.TestRunner"
+
+# Logging through structlog and django-structlog
+# https://django-structlog.readthedocs.io/
+# One JSON object per line outside DEBUG. log_config.py keeps request lines free of query
+# strings and user agents; no client address is logged.
+log_config = import_module("chat.log_config")
+LOG_FORMAT = env.str(
+    "LOG_FORMAT",
+    default="console" if DEBUG else "json",
+    validate=validate.OneOf(["json", "console"]),
+)
+LOG_LEVEL = env.log_level("LOG_LEVEL", default=logging.INFO)
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "json": log_config.formatter(structlog.processors.JSONRenderer()),
+        "console": log_config.formatter(structlog.dev.ConsoleRenderer()),
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": LOG_FORMAT},
+    },
+    "root": {
+        "handlers": ["console"],
+        "level": LOG_LEVEL,
+    },
+    "loggers": {
+        # Django's own console handler would print every django.* record a second time in DEBUG.
+        "django": {"handlers": [], "level": "INFO"},
+        # django-structlog logs every 4xx already; 5xx stay here with their traceback.
+        "django.request": {"level": "ERROR"},
+    },
+}
+DJANGO_STRUCTLOG_IP_LOGGING_ENABLED = False
+# Covers request start, 2xx and 3xx. 4xx and 5xx keep WARNING and ERROR.
+DJANGO_STRUCTLOG_STATUS_DEFAULT_LOG_LEVEL = logging.DEBUG
+# A server-sent event stream ends when the browser leaves, which cancels its response.
+DJANGO_STRUCTLOG_REQUEST_CANCELLED_LOG_LEVEL = logging.DEBUG

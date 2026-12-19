@@ -1,0 +1,59 @@
+default_language_version:
+  python: python3.14
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: check-yaml
+      - id: check-toml
+      - id: check-added-large-files
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-symlinks
+      - id: check-json
+
+  - repo: https://github.com/adamchainz/django-upgrade
+    # 1.31.0 or newer: earlier releases do not know --target-version 6.1. The pinned revision is
+    # what pre-commit runs, so checking `uvx django-upgrade --help` says nothing about this.
+    rev: 1.33.0
+    hooks:
+      - id: django-upgrade
+        args: [--target-version, "6.1"]
+
+  - repo: local
+    hooks:
+      - id: license
+        name: license markers
+        entry: .mise/tasks/license
+        language: script
+        pass_filenames: false
+        always_run: true
+      # ruff and ty run from the project venv, the versions uv.lock pins and an editor uses.
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      # ty checks the whole project, so filenames are not passed.
+      - id: ty
+        name: ty
+        entry: uv run ty check
+        language: system
+        pass_filenames: false
+        always_run: true
+
+  - repo: https://github.com/adamchainz/djade-pre-commit
+    # 1.10.0 or newer: earlier releases do not know --target-version 6.1.
+    rev: "1.10.0"
+    hooks:
+      - id: djade
+        args: [--target-version, "6.1"]
