@@ -29,7 +29,7 @@ class CanSubscribeTest(SimpleTestCase):
         self.assertFalse(events.can_subscribe(self.request(AnonymousUser()), "user:7"))
 
     def test_other_topics_are_closed_until_the_project_opens_them(self):
-        self.assertFalse(events.can_subscribe(self.request(User(pk=7)), "room:1"))
+        self.assertFalse(events.can_subscribe(self.request(User(pk=7)), "other:1"))
 
 
 class WiringTest(SimpleTestCase):
