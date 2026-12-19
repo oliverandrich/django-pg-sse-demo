@@ -19,6 +19,10 @@ class BrowserTestCase(StaticLiveServerTestCase):
     An uncaught error on the page or a Content Security Policy violation fails the test.
     """
 
+    # The live server speaks WSGI and cannot stream. A stream request there would start a
+    # django-pg-sse hub in the test process, whose connections block dropping the test database.
+    block_streams = True
+
     @classmethod
     def setUpClass(cls):
         # Playwright's sync API runs an event loop in this thread, and Django refuses ORM calls
@@ -37,6 +41,8 @@ class BrowserTestCase(StaticLiveServerTestCase):
         self.context = self.browser.new_context(locale="en-US")
         self.page = self.context.new_page()
         self.page.set_default_timeout(10_000)
+        if self.block_streams:
+            self.context.route("**/events/?*", lambda route: route.abort())
         self.page_errors: list[str] = []
         self.page.on("pageerror", lambda error: self.page_errors.append(str(error)))
         self.csp_violations: list[str] = []

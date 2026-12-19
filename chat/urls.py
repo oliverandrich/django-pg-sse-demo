@@ -10,14 +10,16 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.auth.views import LogoutView
 from django.urls import include, path, re_path
-from django.views.generic import TemplateView
 
 from chat import login
-from chat.views import serve_static
+from chat.views import direct, index, room, send, serve_static
 
 urlpatterns = [
     # Our urls
-    path("", TemplateView.as_view(template_name="base.html")),
+    path("", index),
+    path("room/<slug:slug>/", room, name="room"),
+    path("dm/<str:username>/", direct, name="direct"),
+    path("send/", send, name="send"),
     path("login/", login.LoginView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),
     # Admin area

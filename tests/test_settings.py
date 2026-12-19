@@ -101,7 +101,7 @@ class ProxyCsrfTest(TestCase):
 
     def _post(self, proxy: dict[str, str]):
         client = Client(enforce_csrf_checks=True, headers=self.HOST)
-        client.get("/", headers=proxy)
+        client.get("/login/", headers=proxy)
         token = client.cookies["csrftoken"].value
         headers = {"origin": "https://example.com", "X-CSRFToken": token, **proxy}
         return client.post("/", headers=headers)
@@ -115,7 +115,7 @@ class ProxyCsrfTest(TestCase):
 
     @override_settings(SECURE_SSL_REDIRECT=True)
     def test_the_proxy_header_stops_the_redirect(self):
-        response = self.client.get("/", headers={**self.HOST, "X-Forwarded-Proto": "https"})
+        response = self.client.get("/login/", headers={**self.HOST, "X-Forwarded-Proto": "https"})
         self.assertEqual(response.status_code, 200)
 
 
@@ -137,7 +137,7 @@ class ContentSecurityPolicyTest(TestCase):
     def test_pages_allow_scripts_and_styles_from_their_origin_only(self):
         # A development .env turns DEBUG on, which sends the policy as report-only.
         with self.settings(SECURE_CSP=settings.CONTENT_SECURITY_POLICY):
-            policy = self.client.get("/").headers["Content-Security-Policy"]
+            policy = self.client.get("/login/").headers["Content-Security-Policy"]
         directives = dict(part.strip().split(" ", 1) for part in policy.split(";"))
         self.assertEqual(directives["default-src"], "'self'")
         self.assertEqual(directives["script-src"], "'self'")

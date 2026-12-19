@@ -7,11 +7,11 @@ from tests.browser import BrowserTestCase
 
 class HomePageTest(BrowserTestCase):
     def test_the_page_loads_htmx(self):
-        self.page.goto(self.url("/"))
+        self.page.goto(self.url("/login/"))
         self.assertTrue(self.page.evaluate("typeof htmx === 'object'"))
 
     def test_htmx_requests_pass_the_csrf_check(self):
-        self.page.goto(self.url("/"))
+        self.page.goto(self.url("/login/"))
         with self.page.expect_response(self.url("/")) as response:
             self.page.evaluate("htmx.ajax('POST', '/', {swap: 'none'})")
         # 405 comes from the view, so CsrfViewMiddleware let the request through.

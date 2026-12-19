@@ -1,0 +1,90 @@
+{# SPDX-License-Identifier: MIT #}{% extends "base.html" %}
+{% load pg_sse %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+    <div class="h-dvh flex bg-base-200">
+        <aside class="w-56 shrink-0 hidden md:flex flex-col gap-4 p-4 border-r border-base-300 bg-base-100">
+            <div>
+                <h2 class="menu-title">Rooms</h2>
+                <ul class="menu w-full p-0">
+                    {% for slug in rooms %}
+                        <li>
+                            <a href="{% url 'room' slug %}" {% if title == "#"|add:slug %}class="menu-active"{% endif %}>#{{ slug }}</a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            <div>
+                <h2 class="menu-title">Direct messages</h2>
+                <ul class="menu w-full p-0">
+                    {% for user in users %}
+                        <li>
+                            <a href="{% url 'direct' user.username %}" {% if title == "@"|add:user.username %}class="menu-active"{% endif %}>@{{ user.username }}</a>
+                        </li>
+                    {% empty %}
+                        <li class="text-sm text-base-content/50 px-3">Nobody else yet.</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            <form method="post" action="{% url 'logout' %}" class="mt-auto">
+                {% csrf_token %}
+                <button class="btn btn-ghost btn-sm w-full">Log out {{ request.user.username }}</button>
+            </form>
+        </aside>
+        <main id="chat"
+              class="flex-1 min-w-0 flex flex-col bg-base-100"
+              data-me="{{ request.user.username }}">
+            <header class="navbar border-b border-base-300 px-4 gap-2">
+                <h1 class="flex-1 font-bold truncate">{{ title }}</h1>
+            </header>
+            <section id="scroller" class="group flex-1 overflow-y-auto px-4 py-6">
+                <div id="messages" class="flex flex-col gap-1">
+                    {% for message in history %}
+                        {% partialdef message inline %}
+                            <div id="message-{{ message.pk }}"
+                                 class="chat chat-start"
+                                 data-author="{{ message.author.username }}">
+                                <div class="chat-header text-xs">
+                                    {{ message.author.username }}
+                                    <time class="opacity-50" datetime="{{ message.created|date:'c' }}">{{ message.created|time:"H:i" }}</time>
+                                </div>
+                                <div class="chat-bubble break-words">{{ message.text }}</div>
+                            </div>
+                        {% endpartialdef message %}
+                    {% endfor %}
+                </div>
+                <p class="h-full flex items-center justify-center text-base-content/50 group-has-[.chat]:hidden">
+                    No messages yet. Say hello!
+                </p>
+            </section>
+            <footer class="border-t border-base-300 p-3">
+                {% partialdef form inline %}
+                    <form id="send"
+                          hx-post="{% url 'send' %}"
+                          hx-swap="outerHTML"
+                          class="flex flex-col gap-1">
+                        <input type="hidden" name="topic" value="{{ topic }}">
+                        <div class="join w-full">
+                            {{ form.text }}
+                            <button class="btn btn-primary join-item">Send</button>
+                        </div>
+                        {% for error in form.non_field_errors %}<p class="text-error text-xs px-1">{{ error }}</p>{% endfor %}
+                        {% for error in form.text.errors %}<p class="text-error text-xs px-1">{{ error }}</p>{% endfor %}
+                    </form>
+                {% endpartialdef form %}
+            </footer>
+            {# One stream per page. Messages arrive as out-of-band swaps. #}
+            <div {% sse_attrs topic %}></div>
+        </main>
+    </div>
+    {% partialdef broadcast %}
+        {# The target matches nothing once the message is on the page, such as after a replay. #}
+        <div hx-swap-oob='beforeend target:"#messages:not(:has(> #message-{{ message.pk }}))"'>{% partial message %}</div>
+    {% endpartialdef broadcast %}
+{% endblock content %}
+
+{% block extra_js %}
+    <script src="{% static 'js/chat.js' %}"></script>
+{% endblock extra_js %}

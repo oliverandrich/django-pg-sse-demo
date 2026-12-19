@@ -15,5 +15,6 @@ class PasswordLoginTest(BrowserTestCase):
         self.page.get_by_label("Username").fill("kim")
         self.page.get_by_label("Password").fill("a-long-password")
         self.page.get_by_role("button", name="Log in").click()
-        self.page.wait_for_url(self.url("/"))
+        # LOGIN_REDIRECT_URL is /, which leads on to the lobby.
+        self.page.wait_for_url(self.url(reverse("room", args=["lobby"])))
         self.assertEqual(self.logged_in_user(), user)

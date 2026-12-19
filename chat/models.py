@@ -14,3 +14,18 @@ class User(AbstractUser):
                 Lower("email"), condition=~models.Q(email=""), name="user_email_unique"
             ),
         ]
+
+
+class Message(models.Model):
+    """A chat message in a room or a direct conversation, named by its topic."""
+
+    topic = models.CharField(max_length=100)
+    author = models.ForeignKey(User, on_delete=models.CASCADE, related_name="messages")
+    text = models.CharField(max_length=500)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["topic", "-id"], name="message_topic_newest")]
+
+    def __str__(self) -> str:
+        return f"{self.author}: {self.text[:50]}"
