@@ -3,9 +3,7 @@ title: "The same chat, built with django-pg-sse"
 draft: true
 ---
 
-Andros wrote a nice tutorial about a real-time chat in Django without Channels. I maintain a library that solves the same problem in a different way, so I rebuilt his chat with it. This is what that looked like, and where each approach has its strengths.
-
-The Django News newsletter recently linked to [A real-time chat in Django, without Channels](https://en.andros.dev/blog/877489ba/a-real-time-chat-in-django-without-channels/). In it, Andros builds a small chat on top of his package [django-asgi-realtime](https://github.com/tanrax/django-asgi-realtime), and the demo code lives in [django-asgi-realtime-demo-chat](https://github.com/tanrax/django-asgi-realtime-demo-chat). I read it with a lot of interest, because I've been working on [django-pg-sse](https://github.com/oliverandrich/django-pg-sse) for a while now. Both packages want the same thing: live updates in a Django project without pulling in Channels, Daphne and Redis.
+The [Django News newsletter](https://django-news.com/archive/issue-368-ai-policy-dep-psf-survey-2026/) recently linked to [A real-time chat in Django, without Channels](https://en.andros.dev/blog/877489ba/a-real-time-chat-in-django-without-channels/). In it, Andros builds a small chat on top of his package [django-asgi-realtime](https://github.com/tanrax/django-asgi-realtime), and the demo code lives in [django-asgi-realtime-demo-chat](https://github.com/tanrax/django-asgi-realtime-demo-chat). I read it with a lot of interest, because I've been working on [django-pg-sse](https://github.com/oliverandrich/django-pg-sse) for a while now. Both packages want the same thing: live updates in a Django project without pulling in Channels, Daphne and Redis.
 
 _So how different can two answers to the same question be?_ I wanted to know that for myself, not guess it. So I took my [django-project-starter](https://github.com/oliverandrich/django-project-starter), generated a fresh project and built the same chat.
 
@@ -15,7 +13,7 @@ The chat in his post is small but complete. You log in with a normal Django acco
 
 Under the hood, django-asgi-realtime opens one WebSocket per page at `/realtime/`. A `Topic` class with a URL-style pattern such as `chat:<slug:room>` decides who may subscribe and what happens with a message the client publishes. The pub/sub backend in the tutorial is a SQLite file, created on first use. The package ships its own `realtime.js` with reconnects, backoff with jitter, a ping and the replay of missed messages after a reconnect.
 
-I like how little ceremony that needs. One endpoint, one class per kind of topic, and the browser talks back over the same connection.
+Setting it up is about as much work as with django-pg-sse: an app in `INSTALLED_APPS`, one URL, and one place that decides who may read a topic. The difference is the direction. The browser sends over the same WebSocket, and `receive()` handles the message without a view of its own.
 
 ## The same feature set
 
@@ -34,7 +32,7 @@ I added one thing: the page shows the last messages when you open it. django-pg-
 
 ## Starting from the starter
 
-The starter asks a few questions through Copier. I answered PostgreSQL, password login and live updates, and said no to background tasks and Docker to keep the comparison small.
+The starter asks a few questions through Copier. I answered PostgreSQL, password login and live updates, and said no to background tasks and Docker to keep the comparison small. I said yes to daisyUI, because its `chat` and `chat-bubble` classes save a lot of markup.
 
 ```sh
 uvx copier copy --trust \
@@ -46,51 +44,148 @@ mise trust
 mise run bootstrap
 ```
 
-I also said yes to daisyUI, because its `chat` and `chat-bubble` classes save a lot of markup.
+With live updates switched on, the project already has `django_pg_sse` in `INSTALLED_APPS`, the stream view at `/events/`, htmx 4 with its `hx-sse` extension and a `chat/events.py` with a `can_subscribe()` policy. It runs on granian, so it speaks ASGI from the start. Andros replaces the project's `asgi.py` with the one from his package and adds the `/realtime/` endpoint to `urls.py`; I didn't have to touch either.
 
-With live updates switched on, the project already has `django_pg_sse` in `INSTALLED_APPS`, the stream view at `/events/` and a `chat/events.py` with a `can_subscribe()` policy that only opens `public:` and `user:<pk>` topics. Everything else is the chat itself.
+The settings got one more app and two keys:
+
+```python
+INSTALLED_APPS = [
+    # …
+    "django_pg_sse",
+    "django_pg_sse.presence",
+]
+
+PG_SSE = {
+    # events.py decides who may read a topic.
+    "CAN_SUBSCRIBE": "chat.events.can_subscribe",
+    # A reconnecting stream replays missed events from this window, after which they are pruned.
+    "RETENTION_HOURS": env.int("EVENTS_RETENTION_HOURS", default=24),
+    # Presence tracks the logged-in readers of every room and direct conversation.
+    "PRESENCE_TOPICS": ["room:", "dm:"],
+}
+```
+
+Andros configures a `PUBSUB` backend instead, a SQLite file in his tutorial. django-pg-sse has no such setting, since PostgreSQL is the backend.
 
 ## Who may read a topic
 
-In django-asgi-realtime, the `authorize()` method of a topic class answers this. In django-pg-sse it's one function, `CAN_SUBSCRIBE`, which gets the request and the topic name. My topics are `room:<slug>` and `dm:<pk>:<pk>`, with the smaller primary key first.
+In django-asgi-realtime, a `Topic` class answers this. Its `pattern`, such as `chat:<slug:room>`, matches the topic name, and its `authorize()` method decides. In django-pg-sse it's one function, `CAN_SUBSCRIBE`, which gets the request and the topic name. My topics are `room:<slug>` and `dm:<pk>:<pk>`, with the smaller primary key first. The names and the rule live in `chat/topics.py`:
 
 ```python
-# chat/events.py
-def can_subscribe(request: HttpRequest, topic: str) -> bool:
-    if topic.startswith(("room:", "dm:")):
-        return topics.may_read(request.user, topic)
-    return default_can_subscribe(request, topic)
-```
+"""Topic names of the chat.
 
-`may_read()` lives in a small module `chat/topics.py`:
+`room:<slug>` names one of the fixed rooms, `dm:<low pk>:<high pk>` the conversation of two users.
+"""
 
-```python
+import re
+
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.models import AnonymousUser
+
 ROOMS = ("lobby", "python", "django")
+
+# Canonical ids only: a leading zero would give one conversation a second topic.
 _DIRECT = re.compile(r"dm:([1-9][0-9]*):([1-9][0-9]*)")
 
 
-def may_read(user, topic: str) -> bool:
+def room(slug: str) -> str:
+    return f"room:{slug}"
+
+
+def direct(user: AbstractBaseUser, other: AbstractBaseUser) -> str:
+    first, second = sorted((user.pk, other.pk))
+    return f"dm:{first}:{second}"
+
+
+def is_room(topic: str) -> bool:
+    kind, _, slug = topic.partition(":")
+    return kind == "room" and slug in ROOMS
+
+
+def direct_members(topic: str) -> tuple[int, int] | None:
+    """The two user ids of a direct topic in canonical form, else None."""
+    match = _DIRECT.fullmatch(topic)
+    if match is None:
+        return None
+    first, second = int(match[1]), int(match[2])
+    return (first, second) if first < second else None
+
+
+def may_read(user: AbstractBaseUser | AnonymousUser, topic: str) -> bool:
     """Rooms are open to every logged-in user, a direct topic to its two users."""
     if not user.is_authenticated:
         return False
     if is_room(topic):
         return True
-    members = direct_members(topic)  # (first, second) only if first < second
+    members = direct_members(topic)
     return members is not None and user.pk in members
 ```
 
-The check for the order matters more than it looks. Without it, `dm:9:3` and `dm:3:9` would be two topics for one conversation, each with its own messages and its own presence.
+The check for the order matters more than it looks. Without it, `dm:9:3` and `dm:3:9` would be two topics for one conversation, each with its own messages and its own presence. Andros' pattern converters do the parsing for him; I wrote the regular expression myself.
+
+The policy in `chat/events.py` adds my rule to the default, which opens `public:` topics to everyone and `user:<pk>` to that user:
+
+```python
+def can_subscribe(request: HttpRequest, topic: str) -> bool:
+    return topics.may_read(request.user, topic) or default_can_subscribe(request, topic)
+```
 
 It runs when a stream opens. If you take access away later, `close_streams()` ends the open streams, and the browser reconnects through the check again.
 
+## Opening a room
+
+Andros' views render the page and pass the topic name to the template; the browser subscribes from JavaScript. Mine do the same, plus the history. The messages live in a plain `Message` model with topic, author, text and a timestamp, and a `ModelForm` on `text` validates the input. Both are in the [repository](https://github.com/oliverandrich/django-pg-sse-chat/tree/main/chat).
+
+```python
+HISTORY = 50
+
+
+@login_required
+def room(request: HttpRequest, slug: str) -> HttpResponse:
+    if slug not in topics.ROOMS:
+        raise Http404
+    return _chat(request, f"#{slug}", topics.room(slug))
+
+
+@login_required
+def direct(request: HttpRequest, username: str) -> HttpResponse:
+    # login_required lets only logged-in users through.
+    me = cast(User, request.user)
+    other = get_object_or_404(User.objects.exclude(pk=me.pk), username=username)
+    return _chat(request, f"@{other.username}", topics.direct(me, other))
+
+
+def _chat(request: HttpRequest, title: str, topic: str) -> HttpResponse:
+    # Read before the history: a message committed in between then arrives in the replay.
+    # The guard in the broadcast's target skips one the history already shows.
+    position = stream_position()
+    # The newest messages, shown oldest first.
+    newest = Message.objects.filter(topic=topic).select_related("author").order_by("-pk")
+    context = {
+        "title": title,
+        "topic": topic,
+        "position": position,
+        "history": list(reversed(newest[:HISTORY])),
+        "rooms": topics.ROOMS,
+        "users": User.objects.exclude(pk=request.user.pk).order_by("username").only("username"),
+        "online": present(topic),
+        "form": MessageForm(),
+    }
+    return render(request, "chat.html", context)
+```
+
+`stream_position()` needs a word. The view renders the history, and only then does htmx open the stream. With django-pg-sse 0.7.0, a message sent in between was lost. It wasn't in the history, and the stream only delivered what came after the connect. Since 0.8.0, the page passes the position it rendered at to the stream, and the first connect replays from there. A message that commits between `stream_position()` and the query arrives in the history and again in the replay. Its id and the guard in the template show it only once.
+
 ## Sending a message
 
-Here the two approaches differ the most. Andros' client publishes over the WebSocket, and `receive()` on the topic class broadcasts the message. With django-pg-sse the stream only goes one way, from server to browser. Sending a message is a normal htmx POST to a normal Django view.
+Here the two approaches differ the most. Andros' client calls `publish()` over the WebSocket, and `receive()` on the topic class broadcasts the message. With django-pg-sse the stream only goes one way, from server to browser. Sending a message is a normal htmx POST to a normal Django view:
 
 ```python
 @require_POST
 def send(request: HttpRequest) -> HttpResponse:
+    """Stores a message and pushes it to every open page of its topic."""
     topic = request.POST.get("topic", "")
+    # htmx swaps error responses into the form, so each refusal answers with something to show.
     if not request.user.is_authenticated:
         return HttpResponseClientRedirect(resolve_url(settings.LOGIN_URL))
     form = MessageForm(request.POST)
@@ -108,107 +203,113 @@ def send(request: HttpRequest) -> HttpResponse:
     return render(request, "chat.html#form", {"form": MessageForm(), "topic": topic})
 ```
 
-The view checks the topic with the same rule as `can_subscribe()`, validates the form, saves the message and calls `broadcast()` with the rendered HTML. Every refusal answers with something htmx can show. htmx 4 swaps error responses too, and my first version answered an expired session with an empty 403. That swapped the input field away. A code review caught it, and now the browser goes to the login page instead. `broadcast()` sends after the transaction commits, so a rollback sends nothing. Every open page of that topic receives the HTML, and htmx swaps it into the list of messages.
+htmx 4 swaps error responses too, so every refusal answers with HTML the form can show, and an expired session sends the browser to the login page. `broadcast()` sends after the transaction commits, so a rollback sends nothing. Every open page of that topic receives the rendered HTML.
+
+_Isn't a POST per message wasteful compared to a WebSocket frame?_ It is more work per message, no question. In return it's a plain Django view, with the CSRF check, the form, the middleware and the tests I already know. For a chat with a handful of people I don't mind that trade. For something chatty, like cursors in a collaborative editor, I'd think about it differently.
+
+## The page
+
+Andros' template holds a list and a script that subscribes, renders each message into an `<li>` and publishes from the form. Mine renders everything on the server, so the template is mostly partials that the views and the broadcasts reuse. Here are the parts that matter, without the sidebar and some markup:
 
 ```html+django
-{% partialdef message inline %}
-  <div id="message-{{ message.pk }}" class="chat chat-start" data-author="{{ message.author.username }}">
-    <div class="chat-header text-xs">{{ message.author.username }} …</div>
-    <div class="chat-bubble break-words">{{ message.text }}</div>
-  </div>
-{% endpartialdef message %}
+{% load pg_sse %}
+
+{% partialdef online inline %}
+  <p id="online" {% if oob %}hx-swap-oob="true"{% endif %}>
+    {{ online|length }} online:
+    {% for reader in online %}{{ reader.meta.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+  </p>
+{% endpartialdef online %}
+
+<div id="messages">
+  {% for message in history %}
+    {% partialdef message inline %}
+      <div id="message-{{ message.pk }}" class="chat chat-start" data-author="{{ message.author.username }}">
+        <div class="chat-header text-xs">{{ message.author.username }} …</div>
+        <div class="chat-bubble break-words">{{ message.text }}</div>
+      </div>
+    {% endpartialdef message %}
+  {% endfor %}
+</div>
+
+{% partialdef form inline %}
+  <form id="send" hx-post="{% url 'send' %}" hx-swap="outerHTML">
+    <input type="hidden" name="topic" value="{{ topic }}">
+    {{ form.text }}
+    <button class="btn btn-primary">Send</button>
+    {% for error in form.non_field_errors %}<p class="text-error">{{ error }}</p>{% endfor %}
+    {% for error in form.text.errors %}<p class="text-error">{{ error }}</p>{% endfor %}
+  </form>
+{% endpartialdef form %}
+
+{# One stream per page. Messages and the online list arrive as out-of-band swaps. #}
+{# persistent: a hidden tab keeps its stream, so its reader stays online. #}
+<div {% sse_attrs topic persistent=True since=position %}></div>
 
 {% partialdef broadcast %}
+  {# The target matches nothing once the message is on the page, such as after a replay. #}
   <div hx-swap-oob='beforeend target:"#messages:not(:has(> #message-{{ message.pk }}))"'>{% partial message %}</div>
 {% endpartialdef broadcast %}
 ```
 
-The page renders its history with the same `message` partial. The guard in the target skips a message that is already on the page, such as one that arrives again in a replay. The stream itself is one line:
-
-```html+django
-<div {% sse_attrs topic persistent=True since=position %}></div>
-```
-
-`since` covers the time between the render and the connect. The view renders the history, and only then does htmx open the stream. With django-pg-sse 0.7.0, a message sent in between was lost. It wasn't in the history, and the stream only delivered what came after the connect. Since 0.8.0, `sse_attrs` puts the position the page rendered at into the stream URL, and the first connect replays from there. The view reads that position before it queries the history:
-
-```python
-position = stream_position()
-newest = Message.objects.filter(topic=topic).select_related("author").order_by("-pk")
-```
-
-A message that commits between the two then arrives twice, in the history and in the replay. The guard above skips the second one.
-
-_Isn't a POST per message wasteful compared to a WebSocket frame?_ It is more work per message, no question. In return it's a plain Django view, with the CSRF check, the form, the middleware and the tests I already know. For a chat with a handful of people I don't mind that trade. For something chatty, like cursors in a collaborative editor, I'd think about it differently.
+`sse_attrs` writes the `hx-sse:connect` attribute with the topic and the signed render position. Everything that arrives on the stream is an out-of-band swap: a new message goes to the end of `#messages`, a new online list replaces `#online`. The guard in the target is why each message carries a stable id. htmx 4 appends with `beforeend` without comparing ids, so the target matches nothing once the message is on the page.
 
 ## Who is online
 
-django-pg-sse has an optional presence app. I added `django_pg_sse.presence` to `INSTALLED_APPS` and told it which topics to track:
-
-```python
-PG_SSE = {
-    "CAN_SUBSCRIBE": "chat.events.can_subscribe",
-    "RETENTION_HOURS": env.int("EVENTS_RETENTION_HOURS", default=24),
-    "PRESENCE_TOPICS": ["room:", "dm:"],
-}
-```
-
-The default identity is the logged-in user, so I needed no function of my own. A receiver for `presence_changed` renders the online list and broadcasts it to the same topic. My first version read the list with `apresent()` and sent it with `abroadcast()`. With two workers that can go wrong: both read a list, and the older one can arrive last. The tab then shows someone who already left. django-pg-sse 0.8.0 adds `abroadcast_present()` for this. It waits half a second, reads the list then, and sends one list per worker for all changes in that time:
+django-pg-sse has an optional presence app, which the settings above switch on for `room:` and `dm:` topics. The default identity is the logged-in user, so I needed no function of my own. A receiver for `presence_changed` renders the online list with the `online` partial and broadcasts it to the same topic:
 
 ```python
 def render_online(online: list[Presence]) -> str:
     return render_to_string("chat.html#online", {"online": online, "oob": True})
 
 
-async def show_who_is_here(sender, topic: str, **kwargs) -> None:
+async def show_who_is_here(sender: Any, topic: str, **kwargs: Any) -> None:
     # latest: a replay sends only the newest list, not each list the tab missed.
     await abroadcast_present(topic, render_online, latest="online")
 ```
 
-`apps.py` connects it to `presence_changed`.
-
-django-asgi-realtime gives the browser a list of users with their `metas`, one per tab or device, and the page renders it in JavaScript. Mine renders the list on the server and swaps it in. Both work. His version gives client code more to work with, mine keeps the page free of rendering logic.
-
-## The JavaScript I still needed
-
-The starter ships a strict Content Security Policy: no inline scripts, no `style` attributes. So the little JavaScript the chat needs lives in a file under `assets/js/`. It marks your own messages, since every reader receives the same HTML, and it keeps the list scrolled to the bottom.
-
-```js
-const mark = (node) => {
-    if (node.dataset?.author !== me) return false;
-    node.classList.replace("chat-start", "chat-end");
-    node.querySelector(".chat-bubble")?.classList.add("chat-bubble-primary");
-    return true;
-};
-
-new MutationObserver((records) => {
-    const added = records.flatMap((record) => [...record.addedNodes]);
-    const mine = added.filter(mark);
-    if (following || mine.length) scroller.scrollTop = scroller.scrollHeight;
-}).observe(messages, { childList: true });
-```
-
-That's most of its 31 lines. Andros' page renders messages in JavaScript, so it can compare the name while it renders. Mine receives finished HTML, so it fixes the alignment afterwards.
-
-Everything else comes from htmx 4 and its `hx-sse` extension, which reconnects on its own. The replay after a reconnect comes from the server: django-pg-sse sends the events a browser missed, based on the last event id.
-
-## Testing it for real
-
-A unit test can't tell you that a message shows up in another browser. The starter's browser tests run on Django's live server, which speaks WSGI and cannot stream. So I added a test that starts granian on the test database and lets two Chromium contexts chat with each other.
+`apps.py` connects it in `ready()`:
 
 ```python
-def test_a_room_message_reaches_the_other_user(self):
-    self.log_in(self.ada, "ada")
-    self.log_in(self.bob, "bob")
-    for page in (self.ada, self.bob):
-        expect(page.locator("#online")).to_contain_text("2 online")
-    self.send(self.ada, "Hello from ada")
-    on_bob = self.bob.locator("#messages .chat", has_text="Hello from ada")
-    expect(on_bob).to_have_class("chat chat-start")
-    on_ada = self.ada.locator("#messages .chat", has_text="Hello from ada")
-    expect(on_ada).to_have_class("chat chat-end")
+presence_changed.connect(events.show_who_is_here, dispatch_uid="chat.show_who_is_here")
 ```
 
-Four tests cover a room message, a private message that a third user in the lobby never sees, the history after a reload and an expired session. They pass in a few seconds. To be sure they test the stream and not something else, I commented out the `broadcast()` call once. The three tests that wait for a message failed.
+My first version read the list with `apresent()` and sent it with `abroadcast()`. With two workers that can go wrong: both read a list, and the older one can arrive last. The tab then shows someone who already left. django-pg-sse 0.8.0 adds `abroadcast_present()` for this. It waits half a second, reads the list then, and sends one list per worker for all changes in that time.
+
+Andros sets `presence = True` on his topic class, and the browser receives a list of users with their `metas`, one per tab or device. His page renders it in JavaScript, mine renders the list on the server and swaps it in. His version gives client code more to work with, mine keeps the page free of rendering logic.
+
+## A little JavaScript for the looks
+
+The starter ships a strict Content Security Policy: no inline scripts, no `style` attributes. So the little JavaScript the chat has lives in `assets/js/chat.js`. The chat would work without it. It's there for the looks: your own messages sit on the right in your colour, as in most messengers.
+
+```js
+// Every reader of a topic receives the same HTML, so the page marks its own user's messages.
+// The template keeps the list scrolled to the bottom with column-reverse.
+(() => {
+    const chat = document.getElementById("chat");
+    if (!chat) return;
+    const me = chat.dataset.me;
+    const messages = document.getElementById("messages");
+
+    const mark = (node) => {
+        if (node.dataset?.author !== me) return;
+        node.classList.replace("chat-start", "chat-end");
+        node.querySelector(".chat-bubble")?.classList.add("chat-bubble-primary");
+    };
+
+    new MutationObserver((records) => {
+        records.flatMap((record) => [...record.addedNodes]).forEach(mark);
+    }).observe(messages, { childList: true });
+
+    [...messages.children].forEach(mark);
+})();
+```
+
+That's all of it. Andros' demo shows every message the same way, since his tutorial is about the library, not the design. Every reader of mine receives the same HTML, so the browser compares the author with the reader and moves your own messages to the right.
+
+The list stays scrolled to the bottom without JavaScript. Its scroll container uses `flex-col-reverse`, so the browser anchors the scroll position at the bottom: a new message stays in view, and a reader who scrolled up keeps their place. My first version did this in about ten lines of JavaScript.
+
+Everything else comes from htmx 4 and its `hx-sse` extension, which reconnects on its own. The replay after a reconnect comes from the server: django-pg-sse sends the events a browser missed, based on the last event id.
 
 ## Side by side
 
@@ -228,8 +329,8 @@ Lines of code, counted with `wc -l`, comments and blank lines included. For his 
 | | django-asgi-realtime demo | django-pg-sse chat |
 |---|---|---|
 | Python | 72 (`realtime.py` 27, `views.py` 33, `urls.py` 12) | 200 (`topics.py` 48, `views.py` +82, `forms.py` 20, `events.py` +23, `models.py` +15, rest +12) |
-| Templates | 61 (`index.html` 56, `login.html` 5) | 100 (`chat.html`), login from the starter |
-| JavaScript | inline in `index.html` | 31 (`chat.js`) |
+| Templates | 61 (`index.html` 56, `login.html` 5) | 104 (`chat.html`), login from the starter |
+| JavaScript | inline in `index.html` | 21 (`chat.js`) |
 
 Mine is more than twice as long. Part of that is the history, which needs a model, a migration and a form. Part of it is the starter's habits: docstrings, the daisyUI markup and a stricter check of the private topic names. And part of it is the POST: a view with validation and error output is simply more code than a `receive()` method.
 
@@ -239,14 +340,10 @@ django-asgi-realtime is the lighter start. You don't need PostgreSQL, one connec
 
 django-pg-sse fits the way I build projects. They run on PostgreSQL anyway, pages are rendered on the server, and htmx swaps the HTML. A message is a model, a view and a template partial, and the live part is one `broadcast()` call after the save. The cost is PostgreSQL as a hard requirement and a request for every message.
 
-Two things surprised me while building. The first: after login, the starter's browser test landed on the chat page, which opened a stream against the WSGI live server. That started a django-pg-sse hub inside the test process, and its connections kept the test database from being dropped. The suite didn't fail, it hung. Fixing that also showed that ten of the starter's tests needed its default page at `/`. Both fixes went into django-project-starter 0.13.0: browser tests on the live server block `/events/`, and the tests of the page infrastructure bring their own URLconf. The chat test against granian keeps its streams.
+Building the chat turned up three things in django-pg-sse itself, and 0.8.0 fixes all of them. A message sent between the render and the connect now arrives. Online lists no longer arrive in the wrong order. And the stream view now refuses a WSGI server with an error, instead of starting a hub that never stops.
 
-The second was smaller. I ran `manage.py serve` instead of `mise run debugserver`, so Tailwind didn't rebuild, and the browser kept an old `tailwind.css` from its cache. All tests were green and the chat bubbles had no background. Looking at computed values in a real browser found that, the tests didn't.
+## The code
 
-Building the chat also turned up three things in django-pg-sse itself, and 0.8.0 fixes all of them. A message sent between the render and the connect now arrives. Online lists no longer arrive in the wrong order. And the stream view now refuses a WSGI server with an error, instead of starting a hub that never stops. That hub was the cause of the hanging test suite.
-
-## Where things stand
-
-The chat lives in [oliverandrich/django-pg-sse-chat](https://github.com/oliverandrich/django-pg-sse-chat). It uses django-pg-sse 0.8.0. I generated it from django-project-starter 0.11.0 and moved it to 0.13.0 with `copier update`.
+The chat lives in [oliverandrich/django-pg-sse-chat](https://github.com/oliverandrich/django-pg-sse-chat). It uses django-pg-sse 0.8.0. I generated it from django-project-starter.
 
 Thanks to Andros for the tutorial. It made me look at my own library from the outside, and that's always useful. If you've built something with either of the two, I'd love to hear about it.
