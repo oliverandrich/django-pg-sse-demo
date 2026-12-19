@@ -55,6 +55,10 @@ jobs:
           key: playwright-${{ hashFiles('uv.lock') }}
       - name: Install Chromium
         run: uv run python -m playwright install --with-deps chromium
+      # tailwind.css is generated and ignored by git. Without it, layout such as the
+      # anchored message list does not apply.
+      - name: Build the CSS
+        run: uv run python manage.py tailwind build
       - name: Browser tests
         run: mise run test-browser
       - name: Prune the uv cache
