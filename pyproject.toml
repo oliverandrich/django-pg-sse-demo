@@ -57,7 +57,8 @@ cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true 
 
 
 [tool.ty.src]
-exclude = ["**/migrations"]
+# loadtest/ is a standalone script; uv installs its dependencies when it runs.
+exclude = ["**/migrations", "loadtest"]
 
 [tool.ty.terminal]
 # deprecated and unused-ignore-comment are warnings, and a warning alone exits 0.
