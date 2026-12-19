@@ -340,7 +340,7 @@ django-asgi-realtime is the lighter start. You don't need PostgreSQL, one connec
 
 django-pg-sse fits the way I build projects. They run on PostgreSQL anyway, pages are rendered on the server, and htmx swaps the HTML. A message is a model, a view and a template partial, and the live part is one `broadcast()` call after the save. The cost is PostgreSQL as a hard requirement and a request for every message.
 
-Building the chat turned up three things in django-pg-sse itself, and 0.8.0 fixes all of them. A message sent between the render and the connect now arrives. Online lists no longer arrive in the wrong order. And the stream view now refuses a WSGI server with an error, instead of starting a hub that never stops.
+Building the chat turned up three things in django-pg-sse itself, and [0.8.0](https://github.com/oliverandrich/django-pg-sse/releases/tag/v0.8.0) fixes all of them. A message sent between the render and the connect now arrives. Online lists no longer arrive in the wrong order. And the stream view now refuses a WSGI server with an error, instead of starting a hub that never stops.
 
 ## The code
 
