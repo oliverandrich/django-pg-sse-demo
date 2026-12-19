@@ -38,6 +38,15 @@
               data-me="{{ request.user.username }}">
             <header class="navbar border-b border-base-300 px-4 gap-2">
                 <h1 class="flex-1 font-bold truncate">{{ title }}</h1>
+                {% partialdef online inline %}
+                    <p id="online"
+                       {% if oob %}hx-swap-oob="true"{% endif %}
+                       class="text-xs text-base-content/60 truncate">
+                        <span class="inline-block size-2 rounded-full bg-success align-middle"></span>
+                        {{ online|length }} online:
+                        {% for reader in online %}<span class="font-semibold">{{ reader.meta.name }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}
+                    </p>
+                {% endpartialdef online %}
             </header>
             <section id="scroller" class="group flex-1 overflow-y-auto px-4 py-6">
                 <div id="messages" class="flex flex-col gap-1">
@@ -75,8 +84,9 @@
                     </form>
                 {% endpartialdef form %}
             </footer>
-            {# One stream per page. Messages arrive as out-of-band swaps. #}
-            <div {% sse_attrs topic %}></div>
+            {# One stream per page. Messages and the online list arrive as out-of-band swaps. #}
+            {# persistent: a hidden tab keeps its stream, so its reader stays online. #}
+            <div {% sse_attrs topic persistent=True %}></div>
         </main>
     </div>
     {% partialdef broadcast %}

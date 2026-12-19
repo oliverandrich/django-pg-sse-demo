@@ -22,3 +22,7 @@ class ProjectConfig(AppConfig):
         checks.register(project_checks.check_allowed_hosts, deploy=True)
         cache = import_module(f"{self.name}.cache")
         pre_migrate.connect(cache.create_cache_tables, sender=self)
+        from django_pg_sse.presence import presence_changed
+
+        events = import_module(f"{self.name}.events")
+        presence_changed.connect(events.show_who_is_here, dispatch_uid="chat.show_who_is_here")

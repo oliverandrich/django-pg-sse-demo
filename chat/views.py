@@ -18,6 +18,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.http import require_POST, require_safe
 from django_htmx.http import HttpResponseClientRedirect
 from django_pg_sse import broadcast
+from django_pg_sse.presence import present
 
 from chat import topics
 from chat.forms import MessageForm
@@ -55,6 +56,7 @@ def _chat(request: HttpRequest, title: str, topic: str) -> HttpResponse:
         "history": list(reversed(newest[:HISTORY])),
         "rooms": topics.ROOMS,
         "users": User.objects.exclude(pk=request.user.pk).order_by("username").only("username"),
+        "online": present(topic),
         "form": MessageForm(),
     }
     return render(request, "chat.html", context)

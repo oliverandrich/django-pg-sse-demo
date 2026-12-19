@@ -97,6 +97,7 @@ INSTALLED_APPS += [
     "django_tailwind_cli",
     "django_extensions",
     "django_pg_sse",
+    "django_pg_sse.presence",
     "django_structlog",
 ]
 
@@ -290,6 +291,8 @@ PG_SSE = {
     "CAN_SUBSCRIBE": "chat.events.can_subscribe",
     # A reconnecting stream replays missed events from this window, after which they are pruned.
     "RETENTION_HOURS": env.int("EVENTS_RETENTION_HOURS", default=24),
+    # Presence tracks the logged-in readers of every room and direct conversation.
+    "PRESENCE_TOPICS": ["room:", "dm:"],
 }
 
 # django-tailwind-cli settings
