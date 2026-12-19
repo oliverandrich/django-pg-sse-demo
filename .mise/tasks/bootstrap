@@ -24,6 +24,12 @@ green "Installed dependencies on $("$python" --version)."
 # Needs a reachable PostgreSQL server. A failure only warns, so the remaining setup still runs.
 if uv run python manage.py createdb && uv run python manage.py migrate; then
     green "Created the database, unless it existed, and migrated it."
+    # seed_demo needs DEBUG, which a new .env sets. Without it, only a warning follows.
+    if uv run python manage.py seed_demo >/dev/null; then
+        green "Created the demo users ada, bob and carol, unless they existed; the password is a-long-password."
+    else
+        printf '\033[33m!\033[0m %s\n' "No demo users: set DEBUG=true in .env, then run 'mise run manage seed_demo'."
+    fi
 else
     printf '\033[33m!\033[0m %s\n' "No migrated database: start PostgreSQL or set DATABASE_URL in .env, then run 'mise run manage createdb' and 'mise run migrate'."
 fi

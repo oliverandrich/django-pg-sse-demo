@@ -228,6 +228,10 @@ Logging out is a POST to `/logout/`.
 
 Django's login form checks username and password.
 
+`manage.py seed_demo` creates the demo users ada, bob and carol with the password `a-long-password`.
+It leaves existing users alone and refuses to run without `DEBUG`.
+`mise run bootstrap` runs it after `migrate`.
+
 ## Tests
 
 Tests use Django's test framework with django-test-plus and model-bakery.
