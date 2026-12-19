@@ -77,22 +77,22 @@ In a second shell:
 
 ```sh
 ulimit -n 65536
-uv run loadtest/sse_load.py --base http://127.0.0.1:8002 --clients 1000 --rate 10 --duration 20
+uv run loadtest/sse_load.py --base http://127.0.0.1:8002 --clients 1000 --ramp 100 --rate 10 --duration 20
 ```
 
 granian handles at most `GRANIAN_BACKPRESSURE` requests per worker at once, and every open stream is one.
 `manage.py serve` sets 8192.
 
-Results with one worker, client and server on one MacBook, PostgreSQL local, 10 messages per second for 20 seconds:
+Results with one fresh worker per run, client and server on one MacBook, PostgreSQL local.
+The script opened 100 streams per second and sent 10 messages per second for 20 seconds:
 
 | Clients | Connected after | Lost | Latency p50 / p99 | Worker RSS |
 |---|---|---|---|---|
-| 100 | 2.1 s | 0 | 10 / 36 ms | 274 MB |
-| 500 | 10.4 s | 0 | 25 / 59 ms | 284 MB |
-| 1000 | 20.7 s | 0 | 27 / 73 ms | 326 MB |
+| 1000 | 10.4 s | 0 | 26 / 65 ms | 320 MB |
+| 2000 | 20.6 s | 0 | 43 / 138 ms | 461 MB |
 
-The script opens 50 streams per second, which sets most of the connect time.
-The runs followed each other on the same worker, so its memory includes the earlier runs.
+Both runs connected as fast as the streams arrived.
+The worker started at 77 MB.
 
 ## Updating from the starter
 
