@@ -77,7 +77,8 @@
                         <input type="hidden" name="topic" value="{{ topic }}">
                         <div class="join w-full">
                             {{ form.text }}
-                            <button class="btn btn-primary join-item">Send</button>
+                            {# depth 0: daisyUI otherwise draws a darker edge, a highlight and a shadow beside the field. #}
+                            <button class="btn btn-primary join-item [--depth:0]">Send</button>
                         </div>
                         {% for error in form.non_field_errors %}<p class="text-error text-xs px-1">{{ error }}</p>{% endfor %}
                         {% for error in form.text.errors %}<p class="text-error text-xs px-1">{{ error }}</p>{% endfor %}
