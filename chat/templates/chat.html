@@ -48,8 +48,11 @@
                     </p>
                 {% endpartialdef online %}
             </header>
-            <section id="scroller" class="group flex-1 overflow-y-auto px-4 py-6">
-                <div id="messages" class="flex flex-col gap-1">
+            {# column-reverse anchors the scroll position at the bottom: the browser keeps the newest #}
+            {# message in view, and a reader who scrolled up keeps their place. #}
+            <section id="scroller" class="group flex-1 overflow-y-auto px-4 py-6 flex flex-col-reverse">
+                {# mb-auto puts a short list at the top, as without column-reverse. #}
+                <div id="messages" class="flex flex-col gap-1 mb-auto">
                     {% for message in history %}
                         {% partialdef message inline %}
                             <div id="message-{{ message.pk }}"
@@ -64,7 +67,7 @@
                         {% endpartialdef message %}
                     {% endfor %}
                 </div>
-                <p class="h-full flex items-center justify-center text-base-content/50 group-has-[.chat]:hidden">
+                <p class="flex-1 flex items-center justify-center text-base-content/50 group-has-[.chat]:hidden">
                     No messages yet. Say hello!
                 </p>
             </section>

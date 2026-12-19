@@ -16,7 +16,7 @@ from django.db import connection
 from django.urls import reverse
 from playwright.sync_api import expect
 
-from chat.models import User
+from chat.models import Message, User
 from tests.browser import BrowserTestCase
 
 HOST = "127.0.0.1"
@@ -140,6 +140,42 @@ class ChatTest(BrowserTestCase):
         expect(self.ada.locator("#messages")).to_contain_text("Still here after a reload")
         self.ada.reload()
         expect(self.ada.locator("#messages .chat-end")).to_contain_text("Still here after a reload")
+
+    def fill_the_lobby(self):
+        """More messages than the list shows at once, the newest last."""
+        bob = User.objects.get(username="bob")
+        Message.objects.bulk_create(
+            Message(topic="room:lobby", author=bob, text=f"message {number}")
+            for number in range(40)
+        )
+
+    def message(self, page, text):
+        return page.locator("#messages .chat-bubble").get_by_text(text, exact=True)
+
+    def test_a_long_history_opens_at_the_newest_message(self):
+        self.fill_the_lobby()
+        self.log_in(self.ada, "ada")
+        expect(self.message(self.ada, "message 39")).to_be_in_viewport()
+        expect(self.message(self.ada, "message 0")).not_to_be_in_viewport()
+
+    def test_a_new_message_keeps_the_list_at_the_bottom(self):
+        self.fill_the_lobby()
+        self.log_in(self.ada, "ada")
+        self.log_in(self.bob, "bob")
+        expect(self.ada.locator("#online")).to_contain_text("2 online")
+        self.send(self.bob, "fresh from bob")
+        expect(self.message(self.ada, "fresh from bob")).to_be_in_viewport()
+
+    def test_a_reader_who_scrolled_up_keeps_their_place(self):
+        self.fill_the_lobby()
+        self.log_in(self.ada, "ada")
+        self.log_in(self.bob, "bob")
+        expect(self.ada.locator("#online")).to_contain_text("2 online")
+        self.message(self.ada, "message 1").scroll_into_view_if_needed()
+        self.send(self.bob, "fresh from bob")
+        expect(self.message(self.ada, "fresh from bob")).to_have_count(1)
+        expect(self.message(self.ada, "message 1")).to_be_in_viewport()
+        expect(self.message(self.ada, "fresh from bob")).not_to_be_in_viewport()
 
     def test_an_expired_session_leads_to_the_login(self):
         self.log_in(self.ada, "ada")
