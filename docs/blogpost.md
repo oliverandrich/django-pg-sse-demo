@@ -38,8 +38,8 @@ The starter asks a few questions through Copier. I answered PostgreSQL, password
 uvx copier copy --trust \
   -d project_name=chat -d database=postgresql -d background_tasks=false \
   -d 'login=["password"]' -d docker=false -d live_updates=true -d daisy_ui=true \
-  gh:oliverandrich/django-project-starter django-pg-sse-chat
-cd django-pg-sse-chat
+  gh:oliverandrich/django-project-starter django-pg-sse-demo
+cd django-pg-sse-demo
 mise trust
 mise run bootstrap
 ```
@@ -134,7 +134,7 @@ It runs when a stream opens. If you take access away later, `close_streams()` en
 
 ## Opening a room
 
-Andros' views render the page and pass the topic name to the template; the browser subscribes from JavaScript. Mine do the same, plus the history. The messages live in a plain `Message` model with topic, author, text and a timestamp, and a `ModelForm` on `text` validates the input. Both are in the [repository](https://github.com/oliverandrich/django-pg-sse-chat/tree/main/chat).
+Andros' views render the page and pass the topic name to the template; the browser subscribes from JavaScript. Mine do the same, plus the history. The messages live in a plain `Message` model with topic, author, text and a timestamp, and a `ModelForm` on `text` validates the input. Both are in the [repository](https://github.com/oliverandrich/django-pg-sse-demo/tree/main/chat).
 
 ```python
 HISTORY = 50
@@ -344,6 +344,6 @@ Building the chat turned up three things in django-pg-sse itself, and [0.8.0](ht
 
 ## The code
 
-The chat lives in [oliverandrich/django-pg-sse-chat](https://github.com/oliverandrich/django-pg-sse-chat). It uses django-pg-sse 0.8.0. I generated it from django-project-starter.
+The chat lives in [oliverandrich/django-pg-sse-demo](https://github.com/oliverandrich/django-pg-sse-demo). It uses django-pg-sse 0.8.0. I generated it from django-project-starter.
 
 Thanks to Andros for the tutorial. It made me look at my own library from the outside, and that's always useful. If you've built something with either of the two, I'd love to hear about it.
