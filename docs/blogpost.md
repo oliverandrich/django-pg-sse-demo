@@ -126,8 +126,17 @@ The view checks the topic with the same rule as `can_subscribe()`, validates the
 The page renders its history with the same `message` partial. The guard in the target skips a message that is already on the page, such as one that arrives again in a replay. The stream itself is one line:
 
 ```html+django
-<div {% sse_attrs topic persistent=True %}></div>
+<div {% sse_attrs topic persistent=True since=position %}></div>
 ```
+
+`since` covers the time between the render and the connect. The view renders the history, and only then does htmx open the stream. With django-pg-sse 0.7.0, a message sent in between was lost. It wasn't in the history, and the stream only delivered what came after the connect. Since 0.8.0, `sse_attrs` puts the position the page rendered at into the stream URL, and the first connect replays from there. The view reads that position before it queries the history:
+
+```python
+position = stream_position()
+newest = Message.objects.filter(topic=topic).select_related("author").order_by("-pk")
+```
+
+A message that commits between the two then arrives twice, in the history and in the replay. The guard above skips the second one.
 
 _Isn't a POST per message wasteful compared to a WebSocket frame?_ It is more work per message, no question. In return it's a plain Django view, with the CSRF check, the form, the middleware and the tests I already know. For a chat with a handful of people I don't mind that trade. For something chatty, like cursors in a collaborative editor, I'd think about it differently.
 
@@ -143,13 +152,16 @@ PG_SSE = {
 }
 ```
 
-The default identity is the logged-in user, so I needed no function of my own. A receiver for `presence_changed` renders the online list and broadcasts it to the same topic:
+The default identity is the logged-in user, so I needed no function of my own. A receiver for `presence_changed` renders the online list and broadcasts it to the same topic. My first version read the list with `apresent()` and sent it with `abroadcast()`. With two workers that can go wrong: both read a list, and the older one can arrive last. The tab then shows someone who already left. django-pg-sse 0.8.0 adds `abroadcast_present()` for this. It waits half a second, reads the list then, and sends one list per worker for all changes in that time:
 
 ```python
+def render_online(online: list[Presence]) -> str:
+    return render_to_string("chat.html#online", {"online": online, "oob": True})
+
+
 async def show_who_is_here(sender, topic: str, **kwargs) -> None:
-    html = render_to_string("chat.html#online", {"online": await apresent(topic), "oob": True})
     # latest: a replay sends only the newest list, not each list the tab missed.
-    await abroadcast(topic, html, latest="online")
+    await abroadcast_present(topic, render_online, latest="online")
 ```
 
 `apps.py` connects it to `presence_changed`.
@@ -215,7 +227,7 @@ Lines of code, counted with `wc -l`, comments and blank lines included. For his 
 
 | | django-asgi-realtime demo | django-pg-sse chat |
 |---|---|---|
-| Python | 72 (`realtime.py` 27, `views.py` 33, `urls.py` 12) | 190 (`topics.py` 48, `views.py` +78, `forms.py` 20, `events.py` +17, `models.py` +15, rest +12) |
+| Python | 72 (`realtime.py` 27, `views.py` 33, `urls.py` 12) | 200 (`topics.py` 48, `views.py` +82, `forms.py` 20, `events.py` +23, `models.py` +15, rest +12) |
 | Templates | 61 (`index.html` 56, `login.html` 5) | 100 (`chat.html`), login from the starter |
 | JavaScript | inline in `index.html` | 31 (`chat.js`) |
 
@@ -231,8 +243,10 @@ Two things surprised me while building. The first: after login, the starter's br
 
 The second was smaller. I ran `manage.py serve` instead of `mise run debugserver`, so Tailwind didn't rebuild, and the browser kept an old `tailwind.css` from its cache. All tests were green and the chat bubbles had no background. Looking at computed values in a real browser found that, the tests didn't.
 
+Building the chat also turned up three things in django-pg-sse itself, and 0.8.0 fixes all of them. A message sent between the render and the connect now arrives. Online lists no longer arrive in the wrong order. And the stream view now refuses a WSGI server with an error, instead of starting a hub that never stops. That hub was the cause of the hanging test suite.
+
 ## Where things stand
 
-The chat lives in <!-- TODO(oliver): repository URL once published -->. It uses django-pg-sse 0.7.0. I generated it from django-project-starter 0.11.0 and moved it to 0.13.0 with `copier update`.
+The chat lives in <!-- TODO(oliver): repository URL once published -->. It uses django-pg-sse 0.8.0. I generated it from django-project-starter 0.11.0 and moved it to 0.13.0 with `copier update`.
 
 Thanks to Andros for the tutorial. It made me look at my own library from the outside, and that's always useful. If you've built something with either of the two, I'd love to hear about it.
