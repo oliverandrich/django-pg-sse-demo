@@ -1,10 +1,16 @@
 # SPDX-License-Identifier: MIT
+import re
+from unittest import mock
+from html import unescape
+from urllib.parse import parse_qs, urlsplit
+
 from django.test import TestCase
 from django.urls import reverse
+from django_pg_sse.messages import EventIds, Owner
 from django_pg_sse.models import StreamEvent
 from model_bakery import baker
 
-from chat import topics
+from chat import topics, views
 from chat.models import Message, User
 
 
@@ -30,6 +36,22 @@ class RoomPageTest(ChatTestCase):
     def test_the_page_streams_its_topic(self):
         response = self.client.get(reverse("room", args=["python"]))
         self.assertContains(response, "/events/?topic=room%3Apython")
+
+    def test_the_stream_replays_from_before_the_history_query(self):
+        # A message committed after the history query must arrive through the replay.
+        def present_after_a_broadcast(topic):
+            StreamEvent.objects.create(topic=topic, data="late")
+            return []
+
+        with mock.patch.object(views, "present", present_after_a_broadcast):
+            response = self.client.get(reverse("room", args=["python"]))
+        url = re.search(r'hx-sse:connect="([^"]+)"', response.content.decode())
+        assert url is not None, "the page opens no stream"
+        [since] = parse_qs(urlsplit(unescape(url[1])).query)["since"]
+        owner = Owner.of(user=str(self.ada.pk), session=self.client.session.session_key)
+        position = EventIds(owner, ["room:python"]).unsign_position(since)
+        assert position is not None, "the stream URL carries no valid position"
+        self.assertLess(position, StreamEvent.objects.get(data="late").pk)
 
     def test_the_page_shows_the_room_history_oldest_first(self):
         baker.make(Message, topic="room:python", author=self.bob, text="first")
