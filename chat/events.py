@@ -8,9 +8,8 @@ from typing import Any
 
 from django.http import HttpRequest
 from django.template.loader import render_to_string
-from django_pg_sse import abroadcast
 from django_pg_sse.permissions import can_subscribe as default_can_subscribe
-from django_pg_sse.presence import apresent
+from django_pg_sse.presence import Presence, abroadcast_present
 
 from chat import topics
 
@@ -25,8 +24,15 @@ def can_subscribe(request: HttpRequest, topic: str) -> bool:
     return topics.may_read(request.user, topic) or default_can_subscribe(request, topic)
 
 
+def render_online(online: list[Presence]) -> str:
+    return render_to_string("chat.html#online", {"online": online, "oob": True})
+
+
 async def show_who_is_here(sender: Any, topic: str, **kwargs: Any) -> None:
-    """Sends the new online list of `topic` to its readers after a join or a leave."""
-    html = render_to_string("chat.html#online", {"online": await apresent(topic), "oob": True})
+    """Sends the online list of `topic` to its readers after a join or a leave.
+
+    abroadcast_present() reads the list after a short delay.
+    A wave of joins thus sends one list per worker, not one per join.
+    """
     # latest: a replay sends only the newest list, not each list the tab missed.
-    await abroadcast(topic, html, latest="online")
+    await abroadcast_present(topic, render_online, latest="online")
