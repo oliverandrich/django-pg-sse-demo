@@ -215,7 +215,7 @@ Lines of code, counted with `wc -l`, comments and blank lines included. For his 
 
 | | django-asgi-realtime demo | django-pg-sse chat |
 |---|---|---|
-| Python | 72 (`realtime.py` 27, `views.py` 33, `urls.py` 12) | 191 (`topics.py` 48, `views.py` +79, `forms.py` 20, `events.py` +17, `models.py` +15, rest +12) |
+| Python | 72 (`realtime.py` 27, `views.py` 33, `urls.py` 12) | 190 (`topics.py` 48, `views.py` +78, `forms.py` 20, `events.py` +17, `models.py` +15, rest +12) |
 | Templates | 61 (`index.html` 56, `login.html` 5) | 100 (`chat.html`), login from the starter |
 | JavaScript | inline in `index.html` | 31 (`chat.js`) |
 
@@ -227,12 +227,12 @@ django-asgi-realtime is the lighter start. You don't need PostgreSQL, one connec
 
 django-pg-sse fits the way I build projects. They run on PostgreSQL anyway, pages are rendered on the server, and htmx swaps the HTML. A message is a model, a view and a template partial, and the live part is one `broadcast()` call after the save. The cost is PostgreSQL as a hard requirement and a request for every message.
 
-Two things surprised me while building. The first: after login, the starter's browser test landed on the chat page, which opened a stream against the WSGI live server. That started a django-pg-sse hub inside the test process, and its connections kept the test database from being dropped. The suite didn't fail, it hung. The browser tests on the live server now block `/events/`, and only the chat test against granian keeps its streams.
+Two things surprised me while building. The first: after login, the starter's browser test landed on the chat page, which opened a stream against the WSGI live server. That started a django-pg-sse hub inside the test process, and its connections kept the test database from being dropped. The suite didn't fail, it hung. Fixing that also showed that ten of the starter's tests needed its default page at `/`. Both fixes went into django-project-starter 0.13.0: browser tests on the live server block `/events/`, and the tests of the page infrastructure bring their own URLconf. The chat test against granian keeps its streams.
 
 The second was smaller. I ran `manage.py serve` instead of `mise run debugserver`, so Tailwind didn't rebuild, and the browser kept an old `tailwind.css` from its cache. All tests were green and the chat bubbles had no background. Looking at computed values in a real browser found that, the tests didn't.
 
 ## Where things stand
 
-The chat lives in <!-- TODO(oliver): repository URL once published -->. It uses django-pg-sse 0.7.0 and a project generated from the current django-project-starter.
+The chat lives in <!-- TODO(oliver): repository URL once published -->. It uses django-pg-sse 0.7.0. I generated it from django-project-starter 0.11.0 and moved it to 0.13.0 with `copier update`.
 
 Thanks to Andros for the tutorial. It made me look at my own library from the outside, and that's always useful. If you've built something with either of the two, I'd love to hear about it.
