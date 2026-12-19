@@ -9,7 +9,7 @@ from django.conf import settings
 from django.contrib.auth import SESSION_KEY, get_user_model
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.test import tag
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Page, sync_playwright
 
 
 @tag("browser")
@@ -37,27 +37,36 @@ class BrowserTestCase(StaticLiveServerTestCase):
         cls.addClassCleanup(cls.browser.close)
 
     def setUp(self):
-        # LocaleMiddleware follows the browser's language; the tests look for English labels.
-        self.context = self.browser.new_context(locale="en-US")
-        self.page = self.context.new_page()
-        self.page.set_default_timeout(10_000)
-        if self.block_streams:
-            self.context.route("**/events/?*", lambda route: route.abort())
         self.page_errors: list[str] = []
-        self.page.on("pageerror", lambda error: self.page_errors.append(str(error)))
         self.csp_violations: list[str] = []
-        self.context.expose_function(
+        self.pages: list[Page] = []
+        self.page = self.new_page()
+        self.context = self.page.context
+
+    def new_page(self) -> Page:
+        """A page in a context of its own, such as for a second user, with the same checks."""
+        # LocaleMiddleware follows the browser's language; the tests look for English labels.
+        context = self.browser.new_context(locale="en-US")
+        if self.block_streams:
+            context.route("**/events/?*", lambda route: route.abort())
+        context.expose_function(
             "reportCspViolation", lambda violation: self.csp_violations.append(violation)
         )
-        self.context.add_init_script(
+        context.add_init_script(
             "document.addEventListener('securitypolicyviolation', (event) =>"
             " reportCspViolation(`${event.violatedDirective} ${event.blockedURI}`))"
         )
+        page = context.new_page()
+        page.set_default_timeout(10_000)
+        page.on("pageerror", lambda error: self.page_errors.append(str(error)))
+        self.pages.append(page)
+        return page
 
     def tearDown(self):
-        # A round trip delivers the violation reports the page sent after the test's last call.
-        self.page.evaluate("new Promise((resolve) => setTimeout(resolve))")
-        self.context.close()
+        for page in self.pages:
+            # A round trip delivers the violation reports the page sent after the test's last call.
+            page.evaluate("new Promise((resolve) => setTimeout(resolve))")
+            page.context.close()
         self.assertEqual(self.page_errors, [])
         self.assertEqual(self.csp_violations, [])
 
