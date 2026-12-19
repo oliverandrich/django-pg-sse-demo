@@ -247,6 +247,6 @@ Building the chat also turned up three things in django-pg-sse itself, and 0.8.0
 
 ## Where things stand
 
-The chat lives in <!-- TODO(oliver): repository URL once published -->. It uses django-pg-sse 0.8.0. I generated it from django-project-starter 0.11.0 and moved it to 0.13.0 with `copier update`.
+The chat lives in [oliverandrich/django-pg-sse-chat](https://github.com/oliverandrich/django-pg-sse-chat). It uses django-pg-sse 0.8.0. I generated it from django-project-starter 0.11.0 and moved it to 0.13.0 with `copier update`.
 
 Thanks to Andros for the tutorial. It made me look at my own library from the outside, and that's always useful. If you've built something with either of the two, I'd love to hear about it.
