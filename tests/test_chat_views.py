@@ -19,9 +19,6 @@ class ChatTestCase(TestCase):
 
 
 class RoomPageTest(ChatTestCase):
-    def test_the_start_page_leads_to_the_lobby(self):
-        self.assertRedirects(self.client.get("/"), reverse("room", args=["lobby"]))
-
     def test_a_visitor_must_log_in(self):
         self.client.logout()
         response = self.client.get(reverse("room", args=["lobby"]))

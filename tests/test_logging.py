@@ -6,7 +6,7 @@ import logging.config
 
 import structlog
 from django.http import HttpResponse
-from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.utils.module_loading import import_string
 from structlog.testing import capture_logs
 
@@ -54,6 +54,7 @@ class LoggingSettingTest(SimpleTestCase):
         self.assertIs(evaluate_settings()["DJANGO_STRUCTLOG_IP_LOGGING_ENABLED"], False)
 
 
+@override_settings(ROOT_URLCONF="tests.urls")
 class RequestLoggingTest(TestCase):
     def test_capture_logs_sees_requests_after_the_settings_ran_again(self):
         # The first request caches django-structlog's logger with the processor list of that time.
@@ -74,7 +75,7 @@ class RequestLoggingTest(TestCase):
     def test_successful_requests_leave_no_line_at_info(self):
         with capture_logs() as logs:
             self.client.get("/health/other")  # a 404 to compare with below
-            self.client.get("/login/")
+            self.client.get("/")
         finished = [log for log in logs if log["event"] == "request_finished"]
         levels = {log["code"]: log["log_level"] for log in finished}
         self.assertEqual(levels[200], "debug")

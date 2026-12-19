@@ -95,7 +95,6 @@ INSTALLED_APPS += [
     "django_browser_reload",
     "django_htmx",
     "django_tailwind_cli",
-    "django_extensions",
     "django_pg_sse",
     "django_pg_sse.presence",
     "django_structlog",

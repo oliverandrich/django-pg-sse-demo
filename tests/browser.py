@@ -4,15 +4,20 @@
 import os
 from importlib import import_module
 from unittest import mock
+from urllib.parse import urlsplit
 
 from django.conf import settings
-from django.contrib.auth import SESSION_KEY, get_user_model
+from django.contrib.auth import SESSION_KEY
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
-from django.test import tag
+from django.test import override_settings, tag
+from django.urls import reverse
 from playwright.sync_api import Page, sync_playwright
+from chat.models import User
 
 
 @tag("browser")
+# The login redirects to /, which tests.urls keeps a page whatever the project serves there.
+@override_settings(ROOT_URLCONF="tests.urls")
 class BrowserTestCase(StaticLiveServerTestCase):
     """One Chromium page per test.
 
@@ -48,7 +53,8 @@ class BrowserTestCase(StaticLiveServerTestCase):
         # LocaleMiddleware follows the browser's language; the tests look for English labels.
         context = self.browser.new_context(locale="en-US")
         if self.block_streams:
-            context.route("**/events/?*", lambda route: route.abort())
+            stream = reverse("pg_sse:stream")
+            context.route(lambda url: urlsplit(url).path == stream, lambda route: route.abort())
         context.expose_function(
             "reportCspViolation", lambda violation: self.csp_violations.append(violation)
         )
@@ -63,10 +69,14 @@ class BrowserTestCase(StaticLiveServerTestCase):
         return page
 
     def tearDown(self):
-        for page in self.pages:
-            # A round trip delivers the violation reports the page sent after the test's last call.
-            page.evaluate("new Promise((resolve) => setTimeout(resolve))")
-            page.context.close()
+        try:
+            for page in self.pages:
+                if not page.is_closed():
+                    # A round trip delivers the violation reports the page sent after its last call.
+                    page.evaluate("new Promise((resolve) => setTimeout(resolve))")
+        finally:
+            for page in self.pages:
+                page.context.close()
         self.assertEqual(self.page_errors, [])
         self.assertEqual(self.csp_violations, [])
 
@@ -79,5 +89,5 @@ class BrowserTestCase(StaticLiveServerTestCase):
             if cookie.get("name") == settings.SESSION_COOKIE_NAME:
                 store = import_module(settings.SESSION_ENGINE).SessionStore(cookie.get("value"))
                 user_id = store.get(SESSION_KEY)
-                return get_user_model().objects.filter(pk=user_id).first()
+                return User.objects.filter(pk=user_id).first()
         return None

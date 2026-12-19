@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: MIT
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from model_bakery import baker
 
 from tests.browser import BrowserTestCase
+from chat.models import User
 
 
 class PasswordLoginTest(BrowserTestCase):
     def test_a_password_logs_in(self):
-        user = baker.make(get_user_model(), username="kim")
+        user = baker.make(User, username="kim")
         user.set_password("a-long-password")
         user.save()
         self.page.goto(self.url(reverse("login")))
         self.page.get_by_label("Username").fill("kim")
         self.page.get_by_label("Password").fill("a-long-password")
         self.page.get_by_role("button", name="Log in").click()
-        # LOGIN_REDIRECT_URL is /, which leads on to the lobby.
-        self.page.wait_for_url(self.url(reverse("room", args=["lobby"])))
+        self.page.wait_for_url(self.url("/"))
         self.assertEqual(self.logged_in_user(), user)

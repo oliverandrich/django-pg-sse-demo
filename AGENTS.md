@@ -31,7 +31,7 @@ mise run debugserver     # granian (ASGI) and Tailwind; Ctrl-C stops both
 mise run runserver       # WSGI dev server with Tailwind; use it for breakpoint()
 mise run migrate
 mise run makemigrations
-mise run shell           # shell_plus
+mise run shell           # Django shell with the models imported
 mise run manage <args>   # any other manage.py command
 mise run lint            # pre-commit: ruff, ty, django-upgrade, djade, license markers
 mise run license --fix   # add the SPDX marker to files that lack it
@@ -142,6 +142,7 @@ The browser tests fail on any violation of the policy.
 htmx 4 swaps 4xx and 5xx responses, and requests time out after 60 seconds.
 Tailwind CSS with daisyUI comes from django-tailwind-cli, which needs no Node.js.
 `base.html` enables `hx-boost` for the whole page.
+`assets/favicon.svg` is a generic icon that `base.html` links; replace it with the project's own.
 
 The project runs on ASGI under granian, in development and production.
 Write views as sync functions unless they wait, such as a server-sent event stream.
@@ -176,6 +177,8 @@ def main(logger, source):
 This section covers the project's wiring.
 
 `broadcast(topic, data)` sends after the current transaction commits; a rollback sends nothing.
+`broadcast(..., immediate=True)` sends at once, even if the transaction rolls back.
+It needs the setting `IMMEDIATE_DATABASE`; see [Sending now](https://django-pg-sse.readthedocs.io/en/latest/sending-now.html).
 Render HTML from a template partial, such as `render_to_string("chat.html#message", context)`.
 A page opens one stream for all its topics: `hx-sse:connect="{% url 'pg_sse:stream' %}?topic=a&topic=b"`.
 htmx swaps each message; elements with `hx-swap-oob` or `<hx-partial>` update the page anywhere.
@@ -194,6 +197,7 @@ broadcast(f"room:{room.pk}", html)
 
 `broadcast_json(topic, value, event="name")` sends JSON in a named event for client code.
 htmx dispatches it as a DOM event on the stream element; `event.detail.data` holds the JSON.
+Event names starting with `pg-sse:` are reserved for the package.
 
 `can_subscribe()` in `<package>/events.py` decides who may read a topic.
 `public:…` is open to everyone, `user:<id>` to that user; every other kind stays closed.
@@ -237,6 +241,13 @@ Browser tests drive Chromium through Playwright and carry the tag `browser`.
 `uv run python -m playwright install chromium` downloads the browser once.
 They subclass `tests.browser.BrowserTestCase`, which fails a test on any uncaught page error.
 Test a change to a template, CSS or JavaScript there; the test client sees no htmx.
+`new_page()` opens a page in a context of its own, such as for a second user, with the same checks.
+The live server speaks WSGI and cannot stream, so `BrowserTestCase` aborts requests to `/events/`.
+A test of a stream runs against `manage.py serve` and sets `block_streams = False`.
+
+Tests of the page infrastructure, such as htmx, CSRF, the CSP and the login, use `tests/urls.py`.
+It adds a page at `/` that renders `base.html`, so the project may serve anything at its own `/`.
+`tests/test_views.py` tests the project's own start page.
 
 ## Production
 
@@ -261,6 +272,8 @@ servestatic serves nothing outside `MEDIA_ROOT`.
 A `STATIC_URL` or `MEDIA_URL` with a host, such as an S3 bucket, turns that part off.
 Reference static files only through `{% static %}`; a hard-coded `/static/...` path gets a 404.
 In `DEBUG`, Django serves static files from the app directories without `collectstatic`.
+Under `manage.py serve` they carry `Cache-Control: no-cache`, so a browser fetches a rebuilt `tailwind.css` at once.
+`runserver` serves them through its own handler, without that header.
 `GRANIAN_*` environment variables configure granian, such as `GRANIAN_WORKERS`.
 granian waits for open responses when it stops, and a server-sent event stream stays open.
 `manage.py serve` therefore kills a worker that has not stopped after 5 seconds, or 1 with `--reload`.
