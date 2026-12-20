@@ -156,15 +156,11 @@ def direct(request: HttpRequest, username: str) -> HttpResponse:
 
 
 def _chat(request: HttpRequest, title: str, topic: str) -> HttpResponse:
-    # Read before the history: a message committed in between then arrives in the replay.
-    # The guard in the broadcast's target skips one the history already shows.
-    position = stream_position()
     # The newest messages, shown oldest first.
     newest = Message.objects.filter(topic=topic).select_related("author").order_by("-pk")
     context = {
         "title": title,
         "topic": topic,
-        "position": position,
         "history": list(reversed(newest[:HISTORY])),
         "rooms": topics.ROOMS,
         "users": User.objects.exclude(pk=request.user.pk).order_by("username").only("username"),
@@ -174,7 +170,16 @@ def _chat(request: HttpRequest, title: str, topic: str) -> HttpResponse:
     return render(request, "chat.html", context)
 ```
 
-`stream_position()` needs a word. The view renders the history, and only then does htmx open the stream. With django-pg-sse 0.7.0, a message sent in between was lost. It wasn't in the history, and the stream only delivered what came after the connect. Since 0.8.0, the page passes the position it rendered at to the stream, and the first connect replays from there. A message that commits between `stream_position()` and the query arrives in the history and again in the replay. Its id and the guard in the template show it only once.
+One thing happens outside the view. The view renders the history, and only then does htmx open the stream. With django-pg-sse 0.7.0, a message sent in between was lost. It wasn't in the history, and the stream only delivered what came after the connect. Since 0.8.0, the page passes the position it rendered at to the stream, and the first connect replays from there. In 0.9.0, `StreamPositionMiddleware` reads that position before the view runs. It takes one line in `MIDDLEWARE`:
+
+```python
+MIDDLEWARE = [
+    # ...
+    "django_pg_sse.middleware.StreamPositionMiddleware",
+]
+```
+
+A message that commits between the middleware and the history query arrives in the history and again in the replay. Its id and the guard in the template show it only once.
 
 ## Sending a message
 
@@ -244,7 +249,7 @@ Andros' template holds a list and a script that subscribes, renders each message
 
 {# One stream per page. Messages and the online list arrive as out-of-band swaps. #}
 {# persistent: a hidden tab keeps its stream, so its reader stays online. #}
-<div {% sse_attrs topic persistent=True since=position %}></div>
+<div {% sse_attrs topic persistent=True %}></div>
 
 {% partialdef broadcast %}
   {# The target matches nothing once the message is on the page, such as after a replay. #}
@@ -340,10 +345,10 @@ django-asgi-realtime is the lighter start. You don't need PostgreSQL, one connec
 
 django-pg-sse fits the way I build projects. They run on PostgreSQL anyway, pages are rendered on the server, and htmx swaps the HTML. A message is a model, a view and a template partial, and the live part is one `broadcast()` call after the save. The cost is PostgreSQL as a hard requirement and a request for every message.
 
-Building the chat turned up three things in django-pg-sse itself, and [0.8.0](https://github.com/oliverandrich/django-pg-sse/releases/tag/v0.8.0) fixes all of them. A message sent between the render and the connect now arrives. Online lists no longer arrive in the wrong order. And the stream view now refuses a WSGI server with an error, instead of starting a hub that never stops.
+Building the chat turned up three things in django-pg-sse itself, and [0.8.0](https://github.com/oliverandrich/django-pg-sse/releases/tag/v0.8.0) fixes all of them. A message sent between the render and the connect now arrives. Online lists no longer arrive in the wrong order. And the stream view now refuses a WSGI server with an error, instead of starting a hub that never stops. [0.9.0](https://github.com/oliverandrich/django-pg-sse/releases/tag/v0.9.0) followed with the middleware above, and with `{% sse_scripts %}`, which retries a first connect that failed, such as during a deploy.
 
 ## The code
 
-The chat lives in [oliverandrich/django-pg-sse-demo](https://github.com/oliverandrich/django-pg-sse-demo). It uses django-pg-sse 0.8.0. I generated it from django-project-starter.
+The chat lives in [oliverandrich/django-pg-sse-demo](https://github.com/oliverandrich/django-pg-sse-demo). It uses django-pg-sse 0.9.0. I generated it from django-project-starter.
 
 Thanks to Andros for the tutorial. It made me look at my own library from the outside, and that's always useful. If you've built something with either of the two, I'd love to hear about it.
