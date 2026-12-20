@@ -18,7 +18,7 @@ from django.template.loader import render_to_string
 from django.utils.cache import patch_cache_control
 from django.views.decorators.http import require_POST
 from django_htmx.http import HttpResponseClientRedirect
-from django_pg_sse import broadcast, stream_position
+from django_pg_sse import broadcast
 from django_pg_sse.presence import present
 
 from chat import topics
@@ -48,15 +48,11 @@ def direct(request: HttpRequest, username: str) -> HttpResponse:
 
 
 def _chat(request: HttpRequest, title: str, topic: str) -> HttpResponse:
-    # Read before the history: a message committed in between then arrives in the replay.
-    # The guard in the broadcast's target skips one the history already shows.
-    position = stream_position()
     # The newest messages, shown oldest first.
     newest = Message.objects.filter(topic=topic).select_related("author").order_by("-pk")
     context = {
         "title": title,
         "topic": topic,
-        "position": position,
         "history": list(reversed(newest[:HISTORY])),
         "rooms": topics.ROOMS,
         "users": User.objects.exclude(pk=request.user.pk).order_by("username").only("username"),

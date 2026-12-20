@@ -90,7 +90,7 @@
             </footer>
             {# One stream per page. Messages and the online list arrive as out-of-band swaps. #}
             {# persistent: a hidden tab keeps its stream, so its reader stays online. #}
-            <div {% sse_attrs topic persistent=True since=position %}></div>
+            <div {% sse_attrs topic persistent=True %}></div>
         </main>
     </div>
     {% partialdef broadcast %}

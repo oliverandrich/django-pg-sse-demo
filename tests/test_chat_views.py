@@ -44,7 +44,10 @@ class RoomPageTest(ChatTestCase):
             return []
 
         with mock.patch.object(views, "present", present_after_a_broadcast):
-            response = self.client.get(reverse("room", args=["python"]))
+            # StreamPositionMiddleware reads the position for requests that accept HTML.
+            response = self.client.get(
+                reverse("room", args=["python"]), headers={"accept": "text/html"}
+            )
         url = re.search(r'hx-sse:connect="([^"]+)"', response.content.decode())
         assert url is not None, "the page opens no stream"
         [since] = parse_qs(urlsplit(unescape(url[1])).query)["since"]
