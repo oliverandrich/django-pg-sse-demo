@@ -265,12 +265,12 @@ A client that reaches the app directly could set the header itself.
 Outside `DEBUG`, session and CSRF cookies are secure, and plain HTTP redirects to HTTPS.
 `SECURE_HSTS_SECONDS` turns on HSTS and defaults to 0.
 Browsers keep HSTS for its whole term, so the operator sets it.
-Outside `DEBUG`, servestatic serves `STATIC_ROOT` and `MEDIA_ROOT` in front of Django, see `<package>/file_serving.py`.
+Outside `DEBUG`, servestatic serves `STATIC_ROOT` and `MEDIA_ROOT` in front of Django, through `wrap()` of `django-static-bundle` in `<package>/asgi.py`.
 `collectstatic` keeps only files with a content hash in their name, plus the manifest.
 It writes `.br`, `.gz` and `.zstd` copies of each, and servestatic sends the smallest one the browser accepts.
 Hashed static files get an immutable ten-year cache.
-Media gets an `ETag` and no `Cache-Control`, so browsers revalidate.
-Media skips Django's middleware, so `file_serving.py` adds `nosniff` and a sandboxing CSP itself.
+Media gets an `ETag` and `Cache-Control: no-cache`, so browsers revalidate; `wrap()` takes `media_max_age` to change that.
+Media skips Django's middleware, so `wrap()` adds `nosniff` and a sandboxing CSP itself.
 Media responses carry no `Access-Control-Allow-Origin`, so other origins cannot read them through `fetch`.
 servestatic serves nothing outside `MEDIA_ROOT`.
 A `STATIC_URL` or `MEDIA_URL` with a host, such as an S3 bucket, turns that part off.

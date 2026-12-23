@@ -195,13 +195,13 @@ dependencies = [
     { name = "django-click" },
     { name = "django-htmx" },
     { name = "django-pg-sse" },
+    { name = "django-static-bundle" },
     { name = "django-structlog" },
     { name = "django-tailwind-cli" },
     { name = "environs", extra = ["django"] },
     { name = "granian", extra = ["pname"] },
     { name = "heroicons" },
     { name = "psycopg", extra = ["binary", "pool"] },
-    { name = "servestatic", extra = ["brotli"] },
 ]
 
 [package.dev-dependencies]
@@ -228,13 +228,13 @@ requires-dist = [
     { name = "django-click", specifier = ">=2.5.0" },
     { name = "django-htmx", specifier = ">=1.29.0" },
     { name = "django-pg-sse", specifier = ">=0.9.0" },
+    { name = "django-static-bundle", specifier = ">=0.1.0" },
     { name = "django-structlog", specifier = ">=11.0.0" },
     { name = "django-tailwind-cli", specifier = ">=4.10.1" },
     { name = "environs", extras = ["django"], specifier = ">=15.2.0" },
     { name = "granian", extras = ["pname"], specifier = ">=2.8.8" },
     { name = "heroicons", specifier = ">=2.14.0" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.9" },
-    { name = "servestatic", extras = ["brotli"], specifier = ">=4.5.1" },
 ]
 
 [package.metadata.requires-dev]
@@ -480,6 +480,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/a6/67/e307a5fef657e7992468f567b521534c52e01bdda5a1ae5b12de679a670f/django_rich-2.2.0.tar.gz", hash = "sha256:ecec7842d040024ed8a225699388535e46b87277550c33f46193b52cece2f780", size = 62427, upload-time = "2025-09-18T11:42:17.182Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/27/ed/23fa669493d78cd67e7f6734fa380f8690f2b4d75b4f72fd645a52c3b32a/django_rich-2.2.0-py3-none-any.whl", hash = "sha256:a0d2c916bd9750b6e9beb57407aef5e836c8705d7dbe9e4fd4725f7bbe41c407", size = 9210, upload-time = "2025-09-18T11:42:15.779Z" },
+]
+
+[[package]]
+name = "django-static-bundle"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django" },
+    { name = "servestatic", extra = ["brotli"] },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/32/04/07f7e10d70896f9b5b6767972e440d0f7a21e1ef97f225421526f3aa6bb9/django_static_bundle-0.1.0.tar.gz", hash = "sha256:4274f7d34d67952b28e8957c7308458d812c88b6944480117760c5e1ab4fb708", size = 114355, upload-time = "2026-12-23T14:51:29.641Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/14/e4/a0b5f44ee0bac2e911986c40fd70f71549914c7d124c0676212f250b8897/django_static_bundle-0.1.0-py3-none-any.whl", hash = "sha256:bde65647b934387c3e4d2e2f771b4406921ce66df5e1e4690a808e559a9bef23", size = 11563, upload-time = "2026-12-23T14:51:28.238Z" },
 ]
 
 [[package]]

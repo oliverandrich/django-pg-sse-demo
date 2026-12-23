@@ -243,9 +243,9 @@ STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
     },
-    # Writes .br, .gz and .zstd copies next to each hashed file. file_serving.py serves them.
+    # Writes .br, .gz and .zstd copies next to each hashed file. asgi.py serves them.
     "staticfiles": {
-        "BACKEND": "servestatic.storage.CompressedManifestStaticFilesStorage",
+        "BACKEND": "django_static_bundle.storage.HashedStaticFilesStorage",
     },
 }
 # Hashed names only: a ten-year cache never serves a stale file. A reference that bypasses the

@@ -19,8 +19,8 @@ dependencies = [
   "django-tailwind-cli>=4.10.1",
   "psycopg[binary,pool]>=3.3.9",
   "granian[pname]>=2.8.8",
-  # brotli for collectstatic: the staticfiles storage writes .br copies next to .gz and .zstd.
-  "servestatic[brotli]>=4.5.1",
+  # Hashes and compresses static files in collectstatic; serves them and media in asgi.py.
+  "django-static-bundle>=0.1.0",
   "django-pg-sse>=0.9.0",
   "django-structlog>=11.0.0",
 ]
