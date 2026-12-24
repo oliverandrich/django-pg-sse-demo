@@ -27,8 +27,7 @@ Run everything through mise. It pins Python and uv, and loads `.env`.
 ```bash
 mise run bootstrap       # first setup: .env, dependencies, database, CSS, git, pre-commit hook
 mise run upgrade         # upgrade all dependencies
-mise run debugserver     # granian (ASGI) and Tailwind; Ctrl-C stops both
-mise run runserver       # WSGI dev server with Tailwind; use it for breakpoint()
+mise run runserver       # granian (ASGI) and Tailwind; Ctrl-C stops both
 mise run migrate
 mise run makemigrations
 mise run shell           # Django shell with the models imported
@@ -144,9 +143,10 @@ Tailwind CSS with daisyUI comes from django-tailwind-cli, which needs no Node.js
 `base.html` enables `hx-boost` for the whole page.
 `assets/favicon.svg` is a generic icon that `base.html` links; replace it with the project's own.
 
-The project runs on ASGI under granian, in development and production.
+The project runs on ASGI, under granian: `runserver` in development, `runprodserver` in production.
+Both commands come from `django-granian-asgi`, which stands before `django.contrib.staticfiles` in `INSTALLED_APPS`.
 Write views as sync functions unless they wait, such as a server-sent event stream.
-`mise run runserver` is WSGI and cannot stream an async response.
+`mise run runserver` keeps the terminal on stdin, so `breakpoint()` stops in a view.
 
 The template builtins include `i18n`, `static` and `heroicons`.
 Templates use them without `{% load %}`.
@@ -247,7 +247,7 @@ They subclass `tests.browser.BrowserTestCase`, which fails a test on any uncaugh
 Test a change to a template, CSS or JavaScript there; the test client sees no htmx.
 `new_page()` opens a page in a context of its own, such as for a second user, with the same checks.
 The live server speaks WSGI and cannot stream, so `BrowserTestCase` aborts requests to `/events/`.
-A test of a stream runs against `manage.py serve` and sets `block_streams = False`.
+A test of a stream runs against `manage.py runprodserver` and sets `block_streams = False`.
 
 Tests of the page infrastructure, such as htmx, CSRF, the CSP and the login, use `tests/urls.py`.
 It adds a page at `/` that renders `base.html`, so the project may serve anything at its own `/`.
@@ -255,7 +255,7 @@ It adds a page at `/` that renders `base.html`, so the project may serve anythin
 
 ## Production
 
-`manage.py serve` runs granian over ASGI on port 8000.
+`manage.py runprodserver` runs granian over ASGI on port 8000.
 Before each start, run `manage.py check --deploy --fail-level ERROR`, then `manage.py migrate`.
 The check fails on errors only; Django's own deploy checks are warnings.
 Deployments run behind Caddy, which terminates TLS and compresses pages.
@@ -276,15 +276,15 @@ servestatic serves nothing outside `MEDIA_ROOT`.
 A `STATIC_URL` or `MEDIA_URL` with a host, such as an S3 bucket, turns that part off.
 Reference static files only through `{% static %}`; a hard-coded `/static/...` path gets a 404.
 In `DEBUG`, Django serves static files from the app directories without `collectstatic`.
-Under `manage.py serve` they carry `Cache-Control: no-cache`, so a browser fetches a rebuilt `tailwind.css` at once.
-`runserver` serves them through its own handler, without that header.
+Under `mise run runserver` they carry `Cache-Control: no-cache`, so a browser fetches a rebuilt `tailwind.css` at once.
+`runserver` without `--nostatic` serves them through Django's own handler, without that header.
 `GRANIAN_*` environment variables configure granian, such as `GRANIAN_WORKERS`.
 granian waits for open responses when it stops, and a server-sent event stream stays open.
-`manage.py serve` therefore kills a worker that has not stopped after 5 seconds, or 1 with `--reload`.
+`runprodserver` therefore kills a worker that has not stopped after 5 seconds.
 `GRANIAN_WORKERS_KILL_TIMEOUT` overrides that.
 Every open stream is one request, and granian handles `GRANIAN_BACKPRESSURE` requests per worker at once.
 granian's default is its backlog of 1024 divided by the workers.
-`manage.py serve` sets 8192 per worker instead; `GRANIAN_BACKPRESSURE` overrides it.
+`runprodserver` sets 8192 per worker instead; `GRANIAN_BACKPRESSURE` overrides it.
 `SECRET_KEY` and `ALLOWED_HOSTS` must be set outside `DEBUG`.
 `<package>/checks.py` reports them as `settings.E001` and `settings.E002`.
 `settings.E001` stops every command that runs the system checks, the worker included.

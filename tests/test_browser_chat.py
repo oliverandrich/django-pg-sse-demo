@@ -59,7 +59,7 @@ class ChatTest(BrowserTestCase):
         }
         with cls.granian_log.open("wb") as log:
             cls.granian = subprocess.Popen(
-                [sys.executable, "manage.py", "serve"],
+                [sys.executable, "manage.py", "runprodserver"],
                 cwd=settings.BASE_DIR,
                 env=env,
                 stdout=log,

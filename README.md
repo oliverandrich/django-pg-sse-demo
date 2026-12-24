@@ -21,12 +21,12 @@ You need [mise](https://mise.jdx.dev/) and a running PostgreSQL server.
 ```sh
 mise trust
 mise run bootstrap   # .env, dependencies, database, demo users, CSS
-mise run debugserver
+mise run runserver
 ```
 
 Open <http://127.0.0.1:8000/> in two browsers, or in a normal and a private window.
 Log in as `ada`, `bob` or `carol`, each with the password `a-long-password`.
-`mise run runserver` speaks WSGI and cannot stream, so use `debugserver`.
+`runserver` streams, since [django-granian-asgi](https://github.com/oliverandrich/django-granian-asgi) runs it on granian.
 
 ## Where to look
 
@@ -54,7 +54,7 @@ They read `room:lobby`, and ada sends through `/send/`.
 It is a standalone uv script, so the project needs no extra dependency.
 
 Use a database of its own, so the load messages stay out of the development chat.
-Run the server without `DEBUG`, as `debugserver` adds a browser-reload stream per tab.
+Run the server without `DEBUG`, as `runserver` adds a browser-reload stream per tab.
 
 ```sh
 export DATABASE_URL=postgres:///chat_load
@@ -63,7 +63,7 @@ uv run python manage.py migrate
 uv run python manage.py seed_demo
 uv run python manage.py collectstatic --no-input
 ulimit -n 65536
-DEBUG=false SECRET_KEY=local-load-test ALLOWED_HOSTS=127.0.0.1 GRANIAN_PORT=8002 .venv/bin/python manage.py serve
+DEBUG=false SECRET_KEY=local-load-test ALLOWED_HOSTS=127.0.0.1 GRANIAN_PORT=8002 .venv/bin/python manage.py runprodserver
 ```
 
 The server starts through `.venv/bin/python`, not `uv run`.
@@ -81,7 +81,7 @@ uv run loadtest/sse_load.py --base http://127.0.0.1:8002 --clients 1000 --ramp 1
 ```
 
 granian handles at most `GRANIAN_BACKPRESSURE` requests per worker at once, and every open stream is one.
-`manage.py serve` sets 8192.
+`runprodserver` sets 8192.
 
 Results with one fresh worker per run, client and server on one MacBook, PostgreSQL local.
 The script opened 100 streams per second and sent 10 messages per second for 20 seconds:

@@ -82,6 +82,9 @@ else:
 # Application definition
 # https://docs.djangoproject.com/en/6.1/ref/settings/#installed-apps
 INSTALLED_APPS = [
+    # Before staticfiles, whose runserver is WSGI. Server-sent events stream only over ASGI.
+    # Brings runprodserver too, for production.
+    "django_granian_asgi",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -99,6 +102,7 @@ INSTALLED_APPS += [
     "django_pg_sse.presence",
     "django_structlog",
 ]
+ASGI_APPLICATION = "chat.asgi.application"
 
 # Our apps
 INSTALLED_APPS += ["chat"]
