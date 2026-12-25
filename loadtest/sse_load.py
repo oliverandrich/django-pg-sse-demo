@@ -49,6 +49,7 @@ class Stats:
 
 def proxy_headers(base: str) -> dict[str, str]:
     """The headers a TLS proxy in front of the app would send."""
+
     return {"X-Forwarded-Proto": "https", "Origin": f"https://{urlsplit(base).netloc}"}
 
 
@@ -65,6 +66,7 @@ def cookie_header(cookies: dict[str, str]) -> dict[str, str]:
 
 async def log_in(base: str, username: str, password: str) -> dict[str, str]:
     """A session of `username`, as cookies: sessionid and csrftoken."""
+
     cookies: dict[str, str] = {}
     async with httpx.AsyncClient(timeout=30, headers=proxy_headers(base)) as client:
         cookies_of(await client.get(f"{base}/login/"), cookies)
@@ -76,6 +78,7 @@ async def log_in(base: str, username: str, password: str) -> dict[str, str]:
         if response.status_code != 302:
             raise RuntimeError(f"login of {username} answered {response.status_code}")
         cookies_of(response, cookies)
+
     return cookies
 
 
@@ -93,12 +96,14 @@ async def listen(
                     stats.failed += 1
                     stats.error(f"HTTP {response.status_code}")
                     return
+
                 lines = response.aiter_lines()
                 async for line in lines:
                     if line.startswith(": connected"):
                         stats.connected += 1
                         stats.connect_seconds.append(time.perf_counter() - started)
                         break
+
                 reading = asyncio.ensure_future(_read(lines, run, stats))
                 await stop.wait()
                 reading.cancel()
@@ -139,6 +144,7 @@ async def send(args: argparse.Namespace, run: str, stats: Stats) -> None:
                     stats.error(f"send HTTP {response.status_code}")
             except httpx.HTTPError:
                 stats.send_failed += 1
+
             stats.send_seconds.append(time.perf_counter() - tick)
             sequence += 1
             await asyncio.sleep(max(0, interval - (time.perf_counter() - tick)))
@@ -147,6 +153,7 @@ async def send(args: argparse.Namespace, run: str, stats: Stats) -> None:
 def percentiles(values: list[float]) -> str:
     if not values:
         return "-"
+
     ordered = sorted(values)
 
     def at(share: float) -> float:
@@ -171,12 +178,14 @@ async def main(args: argparse.Namespace) -> None:
         cookies = sessions[index % len(sessions)]
         listeners.append(asyncio.create_task(listen(cookies, args, run, stats, stop)))
         await asyncio.sleep(1 / args.ramp)
+
     # Every client has either connected or failed.
     while (
         stats.connected + stats.failed < args.clients
         and time.perf_counter() - started < args.connect_timeout
     ):
         await asyncio.sleep(0.2)
+
     ramp_seconds = time.perf_counter() - started
     print(f"connected {stats.connected}, failed {stats.failed} after {ramp_seconds:.1f} s")
 
@@ -184,6 +193,7 @@ async def main(args: argparse.Namespace) -> None:
         await asyncio.sleep(args.settle)
         await send(args, run, stats)
         await asyncio.sleep(args.settle)
+
     stop.set()
     await asyncio.gather(*listeners, return_exceptions=True)
 

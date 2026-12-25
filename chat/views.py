@@ -65,21 +65,27 @@ def _chat(request: HttpRequest, title: str, topic: str) -> HttpResponse:
 @require_POST
 def send(request: HttpRequest) -> HttpResponse:
     """Stores a message and pushes it to every open page of its topic."""
+
     topic = request.POST.get("topic", "")
+
     # htmx swaps error responses into the form, so each refusal answers with something to show.
     if not request.user.is_authenticated:
         return HttpResponseClientRedirect(resolve_url(settings.LOGIN_URL))
+
     form = MessageForm(request.POST)
+
     # The policy that guards reading the topic also guards writing to it.
     if not topics.may_read(request.user, topic):
         form.add_error(None, "You cannot write here.")
         return render(request, "chat.html#form", {"form": form, "topic": topic}, status=403)
     if not form.is_valid():
         return render(request, "chat.html#form", {"form": form, "topic": topic}, status=400)
+
     message = form.save(commit=False)
     message.topic = topic
     message.author = request.user
     message.save()
+
     broadcast(topic, render_to_string("chat.html#broadcast", {"message": message}))
     return render(request, "chat.html#form", {"form": MessageForm(), "topic": topic})
 
@@ -90,7 +96,9 @@ async def serve_static(request: HttpRequest, path: str) -> HttpResponseBase:
     serve() answers with a FileResponse over a synchronous file iterator, and the handler warns
     about every such response. asgi.py serves STATIC_ROOT outside DEBUG.
     """
+
     response = await sync_to_async(serve)(request, path)
+
     # serve() sends Last-Modified without Cache-Control, so a browser may reuse a file
     # heuristically, such as tailwind.css after a rebuild. A 304 keeps revalidation cheap.
     # mise run runserver passes --nostatic, so runserver leaves /static/ to this view.
@@ -99,6 +107,7 @@ async def serve_static(request: HttpRequest, path: str) -> HttpResponseBase:
         content = response.streaming_content
         if isinstance(content, Iterable):
             response.streaming_content = _read(iter(content))
+
     return response
 
 

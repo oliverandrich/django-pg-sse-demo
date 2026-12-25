@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: MIT
 """A command exercising every parameter shape management/base.py handles."""
 
-from importlib import import_module
-
 import djclick as click
 from django.core.management import CommandError
 from djclick.adapter import register_on_context
-from tests.utils import PACKAGE
 
-# A string, so the template repository stays valid Python before startproject renders it.
-base = import_module(f"{PACKAGE}.management.base")
-command, pass_logger = base.command, base.pass_logger
+from chat.management.base import command, pass_logger
 
 
 def hidden_option(*decls, **attrs):
     """An option the command reads from the context, like the common options."""
+
     return click.option(*decls, expose_value=False, callback=register_on_context, **attrs)
 
 
@@ -32,6 +28,7 @@ def hidden_option(*decls, **attrs):
 def main(logger, name, greeting, shout, pretty, fail):
     if fail:
         raise CommandError("asked to fail")
+
     message = f"{greeting}, {name}"
     logger.info("%s pretty=%s", message.upper() if shout else message, pretty)
     logger.debug("debug detail")

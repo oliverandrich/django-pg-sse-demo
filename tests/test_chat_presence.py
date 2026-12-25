@@ -16,9 +16,11 @@ class ShowWhoIsHereTest(SimpleTestCase):
             Presence, topic="room:lobby", joined=ONLINE[1:], left=(), updated=()
         )
         [(topic, render), kwargs] = abroadcast_present.await_args
+
         self.assertEqual(topic, "room:lobby")
         # A replay sends only the newest list, not each one the tab missed.
         self.assertEqual(kwargs, {"latest": "online"})
+
         html = render(ONLINE)
         self.assertIn('id="online"', html)
         self.assertIn('hx-swap-oob="true"', html)

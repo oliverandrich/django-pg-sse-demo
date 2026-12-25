@@ -31,18 +31,22 @@ def is_room(topic: str) -> bool:
 
 def direct_members(topic: str) -> tuple[int, int] | None:
     """The two user ids of a direct topic in canonical form, else None."""
+
     match = _DIRECT.fullmatch(topic)
     if match is None:
         return None
+
     first, second = int(match[1]), int(match[2])
     return (first, second) if first < second else None
 
 
 def may_read(user: AbstractBaseUser | AnonymousUser, topic: str) -> bool:
     """Rooms are open to every logged-in user, a direct topic to its two users."""
+
     if not user.is_authenticated:
         return False
     if is_room(topic):
         return True
+
     members = direct_members(topic)
     return members is not None and user.pk in members

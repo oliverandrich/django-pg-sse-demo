@@ -12,6 +12,7 @@ def suite_settings() -> override_settings:
     A queueing task backend would leave enqueued tasks unrun.
     The test client and the live server speak HTTP, so the HTTPS redirect would answer 301.
     """
+
     staticfiles = {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}
     immediate = {"BACKEND": "django.tasks.backends.immediate.ImmediateBackend"}
     return override_settings(
