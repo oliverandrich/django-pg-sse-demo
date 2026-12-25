@@ -14,12 +14,14 @@ from django.core.exceptions import ImproperlyConfigured
 def check_secret_key(app_configs, **kwargs) -> list[checks.CheckMessage]:
     if settings.DEBUG:
         return []
+
     try:
         # Django refuses to return an empty SECRET_KEY.
         if settings.SECRET_KEY:
             return []
     except ImproperlyConfigured:
         pass
+
     return [
         checks.Error(
             "SECRET_KEY is empty.",
@@ -32,6 +34,7 @@ def check_secret_key(app_configs, **kwargs) -> list[checks.CheckMessage]:
 def check_allowed_hosts(app_configs, **kwargs) -> list[checks.CheckMessage]:
     if settings.DEBUG or settings.ALLOWED_HOSTS:
         return []
+
     return [
         checks.Error(
             "ALLOWED_HOSTS is empty.",

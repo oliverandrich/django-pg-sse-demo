@@ -50,11 +50,13 @@ class BrowserTestCase(StaticLiveServerTestCase):
 
     def new_page(self) -> Page:
         """A page in a context of its own, such as for a second user, with the same checks."""
+
         # LocaleMiddleware follows the browser's language; the tests look for English labels.
         context = self.browser.new_context(locale="en-US")
         if self.block_streams:
             stream = reverse("pg_sse:stream")
             context.route(lambda url: urlsplit(url).path == stream, lambda route: route.abort())
+
         context.expose_function(
             "reportCspViolation", lambda violation: self.csp_violations.append(violation)
         )
@@ -62,6 +64,7 @@ class BrowserTestCase(StaticLiveServerTestCase):
             "document.addEventListener('securitypolicyviolation', (event) =>"
             " reportCspViolation(`${event.violatedDirective} ${event.blockedURI}`))"
         )
+
         page = context.new_page()
         page.set_default_timeout(10_000)
         page.on("pageerror", lambda error: self.page_errors.append(str(error)))
@@ -77,6 +80,7 @@ class BrowserTestCase(StaticLiveServerTestCase):
         finally:
             for page in self.pages:
                 page.context.close()
+
         self.assertEqual(self.page_errors, [])
         self.assertEqual(self.csp_violations, [])
 
@@ -85,6 +89,7 @@ class BrowserTestCase(StaticLiveServerTestCase):
 
     def logged_in_user(self):
         """The account of the browser's session cookie, or None."""
+
         for cookie in self.context.cookies(self.live_server_url):
             if cookie.get("name") == settings.SESSION_COOKIE_NAME:
                 store = import_module(settings.SESSION_ENGINE).SessionStore(cookie.get("value"))

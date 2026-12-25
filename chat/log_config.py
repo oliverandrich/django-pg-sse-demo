@@ -22,6 +22,7 @@ def request_without_query(_logger: Any, _method: str, event_dict: dict[str, Any]
     django.request and django.security pass the request as `extra`. Its repr includes the
     query string.
     """
+
     request = event_dict.get("request")
     if isinstance(request, HttpRequest):
         event_dict["request"] = request_line(request)
@@ -41,6 +42,7 @@ SHARED_PROCESSORS: list[Any] = [
 
 def configure() -> None:
     """Route structlog through the standard library, whose LOGGING formats every record."""
+
     structlog.configure(
         processors=[
             structlog.stdlib.filter_by_level,
@@ -58,6 +60,7 @@ def configure() -> None:
 
 def formatter(renderer: Any) -> dict[str, Any]:
     """A LOGGING formatter entry that renders every record with `renderer`."""
+
     return {
         "()": structlog.stdlib.ProcessorFormatter,
         "foreign_pre_chain": SHARED_PROCESSORS,

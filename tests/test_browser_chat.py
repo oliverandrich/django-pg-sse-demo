@@ -40,6 +40,7 @@ class ChatTest(BrowserTestCase):
         port = free_port()
         cls.granian_url = f"http://{HOST}:{port}"
         cls.granian_log = Path(settings.BASE_DIR) / "logs" / "test_browser_chat.log"
+
         database = connection.settings_dict
         env = {
             **os.environ,
@@ -66,14 +67,18 @@ class ChatTest(BrowserTestCase):
                 stderr=subprocess.STDOUT,
             )
         cls.addClassCleanup(cls._stop_granian)
+
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
             if cls.granian.poll() is not None:
                 raise AssertionError(f"granian exited:\n{cls.granian_log.read_text()}")
+
             with socket.socket() as probe:
                 if probe.connect_ex((HOST, port)) == 0:
                     return
+
             time.sleep(0.1)
+
         raise AssertionError(f"granian did not listen on {port}")
 
     @classmethod
@@ -109,12 +114,15 @@ class ChatTest(BrowserTestCase):
     def test_a_room_message_reaches_the_other_user(self):
         self.log_in(self.ada, "ada")
         self.log_in(self.bob, "bob")
+
         # Presence shows both users on both pages once both streams are open.
         for page in (self.ada, self.bob):
             expect(page.locator("#online")).to_contain_text("2 online")
+
         self.send(self.ada, "Hello from ada")
         on_bob = self.bob.locator("#messages .chat", has_text="Hello from ada")
         expect(on_bob).to_have_class("chat chat-start")
+
         on_ada = self.ada.locator("#messages .chat", has_text="Hello from ada")
         expect(on_ada).to_have_class("chat chat-end")
         expect(self.ada.get_by_placeholder("Write a message…")).to_have_value("")
@@ -124,11 +132,14 @@ class ChatTest(BrowserTestCase):
         self.log_in(self.ada, "ada")
         self.log_in(self.bob, "bob")
         self.log_in(carol_page, "carol")
+
         self.ada.goto(self.url(reverse("direct", args=["bob"])))
         self.bob.goto(self.url(reverse("direct", args=["ada"])))
         expect(self.bob.locator("#online")).to_contain_text("2 online")
+
         self.send(self.ada, "Just for bob")
         expect(self.bob.locator("#messages")).to_contain_text("Just for bob")
+
         # carol sends in the lobby, so her stream has delivered something by now.
         self.send(carol_page, "carol was here")
         expect(carol_page.locator("#messages")).to_contain_text("carol was here")
@@ -143,6 +154,7 @@ class ChatTest(BrowserTestCase):
 
     def fill_the_lobby(self):
         """More messages than the list shows at once, the newest last."""
+
         bob = User.objects.get(username="bob")
         Message.objects.bulk_create(
             Message(topic="room:lobby", author=bob, text=f"message {number}")
@@ -163,6 +175,7 @@ class ChatTest(BrowserTestCase):
         self.log_in(self.ada, "ada")
         self.log_in(self.bob, "bob")
         expect(self.ada.locator("#online")).to_contain_text("2 online")
+
         self.send(self.bob, "fresh from bob")
         expect(self.message(self.ada, "fresh from bob")).to_be_in_viewport()
 
@@ -171,6 +184,7 @@ class ChatTest(BrowserTestCase):
         self.log_in(self.ada, "ada")
         self.log_in(self.bob, "bob")
         expect(self.ada.locator("#online")).to_contain_text("2 online")
+
         self.message(self.ada, "message 1").scroll_into_view_if_needed()
         self.send(self.bob, "fresh from bob")
         expect(self.message(self.ada, "fresh from bob")).to_have_count(1)
@@ -179,8 +193,10 @@ class ChatTest(BrowserTestCase):
 
     def test_an_expired_session_leads_to_the_login(self):
         self.log_in(self.ada, "ada")
+
         # The stream is open. Opened without a session, it would get a 403 and blank the page.
         expect(self.ada.locator("#online")).to_contain_text("1 online")
+
         # Ends the session the way an expiry does; the CSRF cookie stays.
         self.ada.context.clear_cookies(name=settings.SESSION_COOKIE_NAME)
         self.send(self.ada, "Anyone there?")

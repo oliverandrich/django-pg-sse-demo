@@ -48,19 +48,23 @@ class RoomPageTest(ChatTestCase):
             response = self.client.get(
                 reverse("room", args=["python"]), headers={"accept": "text/html"}
             )
+
         url = re.search(r'hx-sse:connect="([^"]+)"', response.content.decode())
         assert url is not None, "the page opens no stream"
         [since] = parse_qs(urlsplit(unescape(url[1])).query)["since"]
         owner = Owner.of(user=str(self.ada.pk), session=self.client.session.session_key)
         position = EventIds(owner, ["room:python"]).unsign_position(since)
         assert position is not None, "the stream URL carries no valid position"
+
         self.assertLess(position, StreamEvent.objects.get(data="late").pk)
 
     def test_the_page_shows_the_room_history_oldest_first(self):
         baker.make(Message, topic="room:python", author=self.bob, text="first")
         baker.make(Message, topic="room:python", author=self.bob, text="second")
         baker.make(Message, topic="room:django", author=self.bob, text="elsewhere")
+
         response = self.client.get(reverse("room", args=["python"]))
+
         self.assertEqual([m.text for m in response.context["history"]], ["first", "second"])
         self.assertNotContains(response, "elsewhere")
 
@@ -102,6 +106,7 @@ class SendTest(ChatTestCase):
     def test_a_message_is_stored_under_the_sender(self):
         response = self.send("room:lobby", "  hello  ")
         self.assertEqual(response.status_code, 200)
+
         message = Message.objects.get()
         self.assertEqual(
             (message.topic, message.author, message.text), ("room:lobby", self.ada, "hello")
@@ -127,6 +132,7 @@ class SendTest(ChatTestCase):
     def test_a_foreign_conversation_is_forbidden(self):
         carol = baker.make(User, username="carol")
         response = self.send(topics.direct(self.bob, carol), "hi")
+
         self.assertEqual(response.status_code, 403)
         # htmx swaps error responses too, so the form must come back or the input is gone.
         self.assertContains(response, 'id="send"', status_code=403)
