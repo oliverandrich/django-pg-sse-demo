@@ -538,7 +538,7 @@ wheels = [
 
 [[package]]
 name = "django-tailwind-cli"
-version = "4.11.0"
+version = "4.12.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -546,9 +546,9 @@ dependencies = [
     { name = "django-click" },
     { name = "semver" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e9/76/b6db81d3f13f73908ab5b7ae547d0fd8d9ba16617fa42061c3bdf9332683/django_tailwind_cli-4.11.0.tar.gz", hash = "sha256:ec2b3f3356fc48858ce53c35874924327350cc243c44af2dfd16f3fdc3f85b83", size = 196396, upload-time = "2026-12-18T15:40:38.03Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/53/07/c993cee7dc0303167ed7abfcc0cce8aa286b17d3535e7a15216d39c3cf93/django_tailwind_cli-4.12.0.tar.gz", hash = "sha256:10ff34b704d07186f7a7f7c06f9e4f551ffb6c0a4080dceb954f7a3cf6bbbd2c", size = 200085, upload-time = "2026-12-22T13:16:56.14Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/11/3d/3dc0df9dcc17d5d65e2f44c9150c04d616fb3e1b64eed8f2a8b7f4f7bcaf/django_tailwind_cli-4.11.0-py3-none-any.whl", hash = "sha256:1d5281cf3340e61045eaa93e9b7a5bfeb8e864110549a32edd4c81b4aa04816a", size = 58663, upload-time = "2026-12-18T15:40:36.617Z" },
+    { url = "https://files.pythonhosted.org/packages/4b/b7/81883945dd54cc20b5fd7cbd847ec750cdf66ad6c0950612b669747c8180/django_tailwind_cli-4.12.0-py3-none-any.whl", hash = "sha256:af3ce4a9357bd17b8853c111b63c4cb29f459e1b0d071c8be1c205cb13c252fd", size = 59505, upload-time = "2026-12-22T13:16:54.75Z" },
 ]
 
 [[package]]
