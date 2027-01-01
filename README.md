@@ -80,8 +80,7 @@ ulimit -n 65536
 uv run loadtest/sse_load.py --base http://127.0.0.1:8002 --clients 1000 --ramp 100 --rate 10 --duration 20
 ```
 
-granian handles at most `GRANIAN_BACKPRESSURE` requests per worker at once, and every open stream is one.
-`runprodserver` sets 8192.
+`GRANIAN_BACKPRESSURE` limits the requests per worker that wait for Python. Open streams do not count.
 
 Results with one fresh worker per run, client and server on one MacBook, PostgreSQL local.
 The script opened 100 streams per second and sent 10 messages per second for 20 seconds:

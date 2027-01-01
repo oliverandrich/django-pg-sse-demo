@@ -19,7 +19,7 @@ dependencies = [
   "django-tailwind-cli>=4.10.1",
   "psycopg[binary,pool]>=3.3.9",
   # runserver and runprodserver on granian.
-  "django-granian-asgi>=0.1.1",
+  "django-granian-asgi>=0.2.0",
   # Hashes and compresses static files in collectstatic; serves them and media in asgi.py.
   "django-static-bundle>=0.1.0",
   "django-pg-sse>=0.9.0",
