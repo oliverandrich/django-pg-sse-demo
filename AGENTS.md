@@ -282,9 +282,9 @@ Under `mise run runserver` they carry `Cache-Control: no-cache`, so a browser fe
 granian waits for open responses when it stops, and a server-sent event stream stays open.
 `runprodserver` therefore kills a worker that has not stopped after 5 seconds.
 `GRANIAN_WORKERS_KILL_TIMEOUT` overrides that.
-Every open stream is one request, and granian handles `GRANIAN_BACKPRESSURE` requests per worker at once.
+`GRANIAN_BACKPRESSURE` limits the requests per worker that wait for Python. Open streams do not count.
 granian's default is its backlog of 1024 divided by the workers.
-`runprodserver` sets 8192 per worker instead; `GRANIAN_BACKPRESSURE` overrides it.
+While the queue is full, a new request waits for one second, then granian answers 503.
 `SECRET_KEY` and `ALLOWED_HOSTS` must be set outside `DEBUG`.
 `<package>/checks.py` reports them as `settings.E001` and `settings.E002`.
 `settings.E001` stops every command that runs the system checks, the worker included.
